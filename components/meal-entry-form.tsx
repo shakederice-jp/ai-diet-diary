@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useSyncExternalStore, type ClipboardEvent, type KeyboardEvent } from "react";
-import { estimateBulkMeals, saveBulkMeals, type MealFormState } from "@/app/days/[date]/actions";
+import { registerBulkMeals, type MealFormState } from "@/app/days/[date]/actions";
 import { ExclusiveChecks } from "@/components/exclusive-checks";
 import { GuideLinks } from "@/components/guide-links";
 import type { MealRecordItem } from "@/components/meal-record-list";
@@ -22,17 +22,14 @@ import {
   speechInputAvailable,
   type DraftMealRow,
 } from "@/lib/bulk-meals";
-import { parseManualKcal } from "@/lib/manual-kcal";
 import { formatKcal } from "@/lib/calendar";
 import type { GuideLink } from "@/lib/guide-links";
 import {
   MEAL_PERIODS,
   MEAL_SOURCES,
   bulkEntryPeriods,
-  kcalSourceLabel,
   tokyoDateKey,
   tokyoHour,
-  type KcalSource,
   type MealPeriod,
   type MealSource,
 } from "@/lib/meal-slot";
@@ -43,12 +40,18 @@ const DAY_GUIDE_LABELS: Partial<Record<GuideLink["href"], string>> = {
 };
 
 const nameClass =
-  "h-12 min-w-0 flex-1 rounded-xl border border-[#E4D7C6] bg-[#FBF6EE] px-3 text-base outline-none focus:border-[#F5821F]";
+  "h-12 min-w-0 flex-1 rounded-xl border border-[#E4D7C6] bg-[#FBF6EE] px-3 text-base outline-none focus:border-[#F27A1A]";
 const kcalClass =
-  "h-12 w-[5.5rem] shrink-0 rounded-xl border border-[#E4D7C6] bg-[#FBF6EE] px-2 text-base tabular-nums outline-none focus:border-[#F5821F]";
+  "h-12 w-[5.5rem] shrink-0 rounded-xl border border-[#E4D7C6] bg-[#FBF6EE] px-2 text-base tabular-nums outline-none focus:border-[#F27A1A]";
 const primaryButton =
-  "inline-flex min-h-[52px] w-full items-center justify-center rounded-full bg-[#F5821F] px-6 text-base font-medium text-white hover:bg-[#E06E0C] disabled:brightness-90";
-const kcalFigure = "font-mono tabular-nums slashed-zero";
+  "inline-flex min-h-[52px] w-full items-center justify-center rounded-full bg-[#F27A1A] px-6 text-base font-medium text-white hover:bg-[#E06E0C] disabled:brightness-90";
+
+const PERIOD_HEADER: Record<MealPeriod, string> = {
+  朝食: "bg-[#F8D7B0]",
+  昼食: "bg-[#F0B56A]",
+  夕食: "bg-[#E09A4A]",
+  間食: "bg-[#E0D0B4]",
+};
 
 type SpeechResult = { isFinal: boolean; 0: { transcript: string }; length: number };
 type SpeechEvent = { resultIndex: number; results: ArrayLike<SpeechResult> };
@@ -65,15 +68,6 @@ type SpeechRec = {
 };
 
 type Clock = { today: string; hour: number };
-type ConfirmLine = {
-  key: string;
-  name: string;
-  mealPeriod: MealPeriod;
-  mealSource: MealSource | null;
-  estimated: number | null;
-  enteredManually: boolean;
-  kcalText: string;
-};
 type Drafts = Record<MealPeriod, DraftMealRow[]>;
 
 const serverClock: Clock | null = null;
@@ -150,12 +144,12 @@ export function MealEntryForm({
     夕食: "内食",
   });
   const [revealed, setRevealed] = useState<MealPeriod[]>([]);
-  const [phase, setPhase] = useState<"edit" | "estimating" | "confirm" | "saving">("edit");
-  const [confirmLines, setConfirmLines] = useState<ConfirmLine[]>([]);
+  const [phase, setPhase] = useState<"edit" | "saving">("edit");
   const [error, setError] = useState<string | null>(null);
   const [micError, setMicError] = useState<string | null>(null);
   const [listening, setListening] = useState<MealPeriod | null>(null);
   const [reaction, setReaction] = useState<MealFormState["reaction"]>(null);
+  const [notice, setNotice] = useState(false);
   const busy = useRef(false);
   const recognition = useRef<SpeechRec | null>(null);
   const lineKey = useRef(0);
@@ -171,6 +165,14 @@ export function MealEntryForm({
       }
     };
   }, []);
+
+  useEffect(() => {
+    if (!notice) {
+      return;
+    }
+    const timer = window.setTimeout(() => setNotice(false), 3000);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
 
   function nextRowKey() {
     lineKey.current += 1;
@@ -358,7 +360,13 @@ export function MealEntryForm({
 
   function collectLines() {
     const errors: Record<string, string> = {};
-    const lines: Array<{ name: string; mealPeriod: MealPeriod; mealSource: MealSource | null; kcal: string }> = [];
+    const lines: Array<{
+      key: string;
+      name: string;
+      mealPeriod: MealPeriod;
+      mealSource: MealSource | null;
+      kcal: string;
+    }> = [];
     for (const period of shown) {
       for (const row of drafts[period]) {
         const name = draftRowName(row);
@@ -376,6 +384,7 @@ export function MealEntryForm({
           continue;
         }
         lines.push({
+          key: row.key,
           name,
           mealPeriod: period,
           mealSource: period === "間食" ? null : sources[period],
@@ -386,17 +395,16 @@ export function MealEntryForm({
     return { errors, lines };
   }
 
-  async function estimate() {
+  async function register() {
     if (busy.current) {
       return;
     }
     const { errors, lines } = collectLines();
-    if (Object.keys(errors).length > 0) {
-      setRowErrors(errors);
-      setError(null);
+    setRowErrors(errors);
+    if (lines.length === 0) {
+      setError(Object.keys(errors).length > 0 ? null : "料理名を入力してください。");
       return;
     }
-    setRowErrors({});
     const problem = bulkLineProblem(lines.map((line) => line.name));
     if (problem) {
       setError(problem);
@@ -406,87 +414,38 @@ export function MealEntryForm({
     stopListening();
     setError(null);
     setReaction(null);
-    setPhase("estimating");
+    setNotice(false);
+    setPhase("saving");
     try {
-      const result = await estimateBulkMeals({ date, lines });
+      const result = await registerBulkMeals({ date, lines });
       if (result.error) {
         setError(result.error);
+        setRowErrors((current) => ({ ...current, ...result.lineErrors }));
         setPhase("edit");
         return;
       }
-      setConfirmLines(
-        result.lines.map((line) => {
-          lineKey.current += 1;
-          const enteredManually = line.kcalSource === "manual" && line.kcal !== null;
-          return {
-            key: `confirm-${lineKey.current}`,
-            name: line.name,
-            mealPeriod: line.mealPeriod,
-            mealSource: line.mealSource,
-            estimated: line.kcalSource === "ai" ? line.kcal : null,
-            enteredManually,
-            kcalText: line.kcal === null ? "" : String(line.kcal),
-          };
-        }),
-      );
-      setPhase("confirm");
-    } catch {
-      setError("通信に失敗しました。入力内容はそのままです。もう一度お試しください。");
-      setPhase("edit");
-    } finally {
-      busy.current = false;
-    }
-  }
-
-  async function confirmSave() {
-    if (busy.current) {
-      return;
-    }
-    if (confirmLines.length === 0) {
-      setError("登録する品がありません。");
-      return;
-    }
-    const invalid = confirmLines.some((line) => parseManualKcal(line.kcalText) === null);
-    if (invalid) {
-      setError("カロリーは0〜10000の整数で入力してください。");
-      return;
-    }
-    busy.current = true;
-    setError(null);
-    setPhase("saving");
-    try {
-      const result = await saveBulkMeals({
-        date,
-        lines: confirmLines.map((line) => ({
-          name: line.name,
-          mealPeriod: line.mealPeriod,
-          mealSource: line.mealSource,
-          kcal: line.kcalText,
-          kcalSource: kcalSourceFor(line),
-        })),
+      const saved = new Set(result.savedKeys);
+      setDrafts((current) => {
+        const next = { ...current };
+        for (const period of MEAL_PERIODS) {
+          const remaining = current[period].filter((row) => !saved.has(row.key));
+          next[period] = remaining.length > 0 ? remaining : [blankMealRow(`reset-${period}-${Date.now()}`)];
+        }
+        return next;
       });
-      if (result.error) {
-        setError(result.error);
-        setPhase("confirm");
-        return;
+      setRowErrors({ ...errors, ...result.lineErrors });
+      if (result.savedKeys.length > 0) {
+        setReaction(result.reaction ?? null);
+        setNotice(true);
       }
-      setDrafts(emptyDrafts());
-      setRowErrors({});
-      setConfirmLines([]);
-      setReaction(result.reaction);
       setPhase("edit");
     } catch {
       setError("通信に失敗しました。入力内容はそのままです。もう一度お試しください。");
-      setPhase("confirm");
+      setPhase("edit");
     } finally {
       busy.current = false;
     }
   }
-
-  const confirmTotal = confirmLines.reduce((sum, line) => {
-    const kcal = parseManualKcal(line.kcalText);
-    return kcal === null ? sum : sum + kcal;
-  }, 0);
 
   return (
     <div className="mt-6 min-w-0">
@@ -501,82 +460,63 @@ export function MealEntryForm({
           {micError}
         </p>
       ) : null}
-      {phase === "confirm" || phase === "saving" ? (
-        <ConfirmList
-          lines={confirmLines}
-          total={confirmTotal}
-          pending={phase === "saving"}
-          onChange={(key, kcalText) =>
-            setConfirmLines((current) =>
-              current.map((line) => (line.key === key ? { ...line, kcalText } : line)),
-            )
-          }
-          onDelete={(key) => setConfirmLines((current) => current.filter((line) => line.key !== key))}
-          onBack={() => {
-            if (phase === "saving") {
-              return;
-            }
-            setError(null);
-            setPhase("edit");
-          }}
-          onSave={confirmSave}
-        />
-      ) : (
-        <>
-          <div className="mt-4 flex flex-col gap-6">
-            {shown.map((period) => (
-              <PeriodField
-                key={period}
-                period={period}
-                rows={drafts[period]}
-                rowErrors={rowErrors}
-                date={date}
-                recordedMeals={meals.filter((meal) => meal.mealPeriod === period)}
-                source={period === "間食" ? null : sources[period]}
-                onSource={(source) => {
-                  if (period === "間食") {
-                    return;
-                  }
-                  setSources((current) => ({ ...current, [period]: source }));
-                }}
-                onName={(key, name) => updateRow(period, key, { name })}
-                onKcal={(key, kcal) => updateRow(period, key, { kcal })}
-                onNameKeyDown={(index, event) => onNameKeyDown(period, index, event)}
-                onNamePaste={(index, event) => onNamePaste(period, index, event)}
-                onAdd={() => addRow(period)}
-                onDelete={(key) => deleteRow(period, key)}
-                speechOk={speechOk === true}
-                listening={listening === period}
-                onMic={() => toggleListening(period)}
-                disabled={phase === "estimating"}
-              />
-            ))}
-          </div>
-          {hiddenLinks.length > 0 ? (
-            <div className="mt-3 flex flex-col">
-              {hiddenLinks.map((period) => (
-                <button
-                  key={period}
-                  type="button"
-                  className="inline-flex min-h-11 items-center self-start text-sm text-[#F5821F] underline decoration-[#F5821F]/40 underline-offset-4"
-                  disabled={phase === "estimating"}
-                  onClick={() => setRevealed((current) => (current.includes(period) ? current : [...current, period]))}
-                >
-                  {period}も入力する
-                </button>
-              ))}
-            </div>
-          ) : null}
-          <button
-            type="button"
-            className={`${primaryButton} mt-6`}
-            disabled={phase === "estimating"}
-            onClick={estimate}
-          >
-            {phase === "estimating" ? "推定中…" : "まとめて登録"}
-          </button>
-        </>
-      )}
+      <div className="mt-4 flex flex-col gap-8">
+        {shown.map((period) => (
+          <PeriodField
+            key={period}
+            period={period}
+            rows={drafts[period]}
+            rowErrors={rowErrors}
+            date={date}
+            recordedMeals={meals.filter((meal) => meal.mealPeriod === period)}
+            source={period === "間食" ? null : sources[period]}
+            onSource={(source) => {
+              if (period === "間食") {
+                return;
+              }
+              setSources((current) => ({ ...current, [period]: source }));
+            }}
+            onName={(key, name) => updateRow(period, key, { name })}
+            onKcal={(key, kcal) => updateRow(period, key, { kcal })}
+            onNameKeyDown={(index, event) => onNameKeyDown(period, index, event)}
+            onNamePaste={(index, event) => onNamePaste(period, index, event)}
+            onAdd={() => addRow(period)}
+            onDelete={(key) => deleteRow(period, key)}
+            speechOk={speechOk === true}
+            listening={listening === period}
+            onMic={() => toggleListening(period)}
+            disabled={phase === "saving"}
+          />
+        ))}
+      </div>
+      {hiddenLinks.length > 0 ? (
+        <div className="mt-3 flex flex-col">
+          {hiddenLinks.map((period) => (
+            <button
+              key={period}
+              type="button"
+              className="inline-flex min-h-11 items-center self-start text-sm text-[#F27A1A] underline decoration-[#F27A1A]/40 underline-offset-4"
+              disabled={phase === "saving"}
+              onClick={() => setRevealed((current) => (current.includes(period) ? current : [...current, period]))}
+            >
+              {period}も入力する
+            </button>
+          ))}
+        </div>
+      ) : null}
+      <button
+        type="button"
+        className={`${primaryButton} mt-6`}
+        disabled={phase === "saving"}
+        onClick={register}
+      >
+        {phase === "saving" ? "登録しています…" : "登録"}
+      </button>
+      {notice ? (
+        <p className="mt-3 text-sm text-zinc-700" role="status">
+          登録しました
+        </p>
+      ) : null}
       {error ? (
         <p className="mt-3 text-sm text-red-700" role="alert">
           {error}
@@ -589,18 +529,11 @@ export function MealEntryForm({
   );
 }
 
-function kcalSourceFor(line: ConfirmLine): KcalSource {
-  if (line.enteredManually || line.estimated === null) {
-    return "manual";
-  }
-  return line.kcalText.trim() === String(line.estimated) ? "ai" : "manual";
-}
-
 function MicIcon({ listening }: { listening: boolean }) {
   return (
     <svg
       viewBox="0 0 24 24"
-      className={`size-5 ${listening ? "animate-pulse text-red-600" : "text-[#F5821F]"}`}
+      className={`size-5 ${listening ? "animate-pulse text-red-600" : "text-[#F27A1A]"}`}
       aria-hidden="true"
     >
       <path
@@ -651,13 +584,13 @@ function PeriodField({
   const first = rows[0];
   const recordedKcal = recordedMeals.reduce((sum, meal) => sum + meal.kcal, 0);
   return (
-    <section className="min-w-0">
-      <div className="flex min-w-0 flex-nowrap items-center gap-1.5">
-        <h2 className="shrink-0 text-base font-medium text-zinc-950">
+    <section className="min-w-0 overflow-hidden rounded-2xl border border-[#E0D2C0] bg-[#FFFCF7] shadow-[0_1px_3px_rgba(92,64,51,0.08)]">
+      <div className={`flex min-w-0 flex-nowrap items-center gap-1.5 px-3 py-2.5 ${PERIOD_HEADER[period]}`}>
+        <h2 className="shrink-0 text-base font-bold text-zinc-950">
           {first ? <label htmlFor={`bulk-name-${first.key}`}>{period}</label> : period}
         </h2>
         {recordedMeals.length > 0 ? (
-          <span className="inline-flex min-w-0 flex-col items-start rounded-full bg-[#F5821F] px-2.5 py-1 text-[15px] leading-tight font-bold text-white min-[480px]:flex-row min-[480px]:items-center min-[480px]:gap-1">
+          <span className="inline-flex min-w-0 flex-col items-start rounded-full bg-[#F27A1A] px-2.5 py-1 text-[15px] leading-tight font-bold text-white min-[480px]:flex-row min-[480px]:items-center min-[480px]:gap-1">
             <span className="whitespace-nowrap">✓ 登録済み</span>
             <span className="whitespace-nowrap tabular-nums">{formatKcal(recordedKcal)}</span>
           </span>
@@ -677,161 +610,87 @@ function PeriodField({
           </button>
         ) : null}
       </div>
-      {recordedMeals.length > 0 ? (
-        <RecordedMealCard date={date} period={period} meals={recordedMeals} />
-      ) : null}
-      {recordedMeals.length > 0 ? (
-        <p className="mt-3 text-xs text-zinc-500">追加で登録する</p>
-      ) : null}
-      <div className="mt-2 flex flex-col gap-2">
-        {rows.map((row, index) => {
-          const problem = rowErrors[row.key];
-          return (
-            <div key={row.key} className="min-w-0">
-              <div className="flex min-w-0 flex-nowrap items-center gap-1">
-                <input
-                  id={`bulk-name-${row.key}`}
-                  value={row.name}
-                  onChange={(event) => onName(row.key, event.target.value)}
-                  onKeyDown={(event) => onNameKeyDown(index, event)}
-                  onPaste={(event) => onNamePaste(index, event)}
-                  disabled={disabled}
-                  placeholder="品名"
-                  aria-label={`${period}の品名`}
-                  enterKeyHint="next"
-                  className={nameClass}
-                />
-                <input
-                  value={row.kcal}
-                  onChange={(event) => onKcal(row.key, event.target.value)}
-                  disabled={disabled}
-                  inputMode="numeric"
-                  maxLength={5}
-                  placeholder="kcal"
-                  aria-label={`${period}のカロリー`}
-                  aria-invalid={problem ? true : undefined}
-                  className={kcalClass}
-                />
-                <button
-                  type="button"
-                  className="inline-flex size-11 shrink-0 items-center justify-center rounded-full text-xl leading-none text-zinc-500 hover:bg-[#E7DCC8] hover:text-zinc-800"
-                  aria-label={`${period}の${index + 1}行目を削除`}
-                  disabled={disabled}
-                  onClick={() => onDelete(row.key)}
-                >
-                  ×
-                </button>
+      <div className="px-3 py-3">
+        {recordedMeals.length > 0 ? (
+          <>
+            <RecordedMealCard date={date} period={period} meals={recordedMeals} />
+            <div className="my-3 border-t border-[#E8DCCB]" />
+          </>
+        ) : null}
+        {recordedMeals.length > 0 ? (
+          <p className="text-xs text-zinc-500">追加で登録する</p>
+        ) : null}
+        <div className={`${recordedMeals.length > 0 ? "mt-2" : ""} flex flex-col gap-2`}>
+          {rows.map((row, index) => {
+            const problem = rowErrors[row.key];
+            return (
+              <div key={row.key} className="min-w-0">
+                <div className="flex min-w-0 flex-nowrap items-center gap-1">
+                  <input
+                    id={`bulk-name-${row.key}`}
+                    value={row.name}
+                    onChange={(event) => onName(row.key, event.target.value)}
+                    onKeyDown={(event) => onNameKeyDown(index, event)}
+                    onPaste={(event) => onNamePaste(index, event)}
+                    disabled={disabled}
+                    placeholder="品名"
+                    aria-label={`${period}の品名`}
+                    enterKeyHint="next"
+                    className={nameClass}
+                  />
+                  <input
+                    value={row.kcal}
+                    onChange={(event) => onKcal(row.key, event.target.value)}
+                    disabled={disabled}
+                    inputMode="numeric"
+                    maxLength={5}
+                    placeholder="kcal"
+                    aria-label={`${period}のカロリー`}
+                    aria-invalid={problem ? true : undefined}
+                    className={kcalClass}
+                  />
+                  <button
+                    type="button"
+                    className="inline-flex size-11 shrink-0 items-center justify-center rounded-full text-xl leading-none text-zinc-500 hover:bg-[#E7DCC8] hover:text-zinc-800"
+                    aria-label={`${period}の${index + 1}行目を削除`}
+                    disabled={disabled}
+                    onClick={() => onDelete(row.key)}
+                  >
+                    ×
+                  </button>
+                </div>
+                {problem ? (
+                  <p className="mt-1 text-xs text-red-700" role="alert">
+                    {problem}
+                  </p>
+                ) : null}
               </div>
-              {problem ? (
-                <p className="mt-1 text-xs text-red-700" role="alert">
-                  {problem}
-                </p>
-              ) : null}
-            </div>
-          );
-        })}
-      </div>
-      <button
-        type="button"
-        className="mt-1 inline-flex min-h-11 items-center text-sm text-[#F5821F]"
-        disabled={disabled}
-        onClick={onAdd}
-      >
-        ＋ 1品追加
-      </button>
-      {period === "間食" ? null : (
-        <div className="mt-3">
-          <ExclusiveChecks
-            name={`mealSource-${period}`}
-            legend={`${period}の種類`}
-            options={MEAL_SOURCES}
-            value={source}
-            onChange={onSource}
-            disabled={disabled}
-            idPrefix={`${period}-`}
-          />
+            );
+          })}
         </div>
-      )}
-    </section>
-  );
-}
-
-function ConfirmList({
-  lines,
-  total,
-  pending,
-  onChange,
-  onDelete,
-  onBack,
-  onSave,
-}: {
-  lines: ConfirmLine[];
-  total: number;
-  pending: boolean;
-  onChange: (key: string, kcalText: string) => void;
-  onDelete: (key: string) => void;
-  onBack: () => void;
-  onSave: () => void;
-}) {
-  return (
-    <section className="mt-4">
-      <h2 className="text-base font-medium text-zinc-950">登録内容の確認</h2>
-      <p className={`mt-1 text-sm text-zinc-700 ${kcalFigure}`}>合計 {formatKcal(total)}</p>
-      <ul className="mt-3">
-        {lines.map((line) => {
-          const source = kcalSourceFor(line);
-          return (
-            <li key={line.key} className="border-b border-[#F5821F]/20 py-3">
-              <div className="flex items-start justify-between gap-2">
-                <p className="min-w-0 break-words text-sm text-zinc-950">{line.name}</p>
-                <button
-                  type="button"
-                  className="inline-flex min-h-11 shrink-0 items-center px-3 text-sm text-red-700"
-                  onClick={() => onDelete(line.key)}
-                  disabled={pending}
-                >
-                  削除
-                </button>
-              </div>
-              <p className="mt-1 flex flex-wrap items-center gap-2 text-xs text-zinc-500">
-                <span>
-                  {line.mealPeriod}
-                  {line.mealSource ? `・${line.mealSource}` : ""}
-                </span>
-                <span className="rounded-full bg-[#E6D9C8] px-2 py-0.5 text-[11px] text-[#6B5344]">
-                  {kcalSourceLabel(source)}
-                </span>
-              </p>
-              <label className="mt-2 flex min-w-0 items-center gap-2 text-sm text-zinc-700">
-                <span className="shrink-0">kcal</span>
-                <input
-                  inputMode="numeric"
-                  maxLength={5}
-                  value={line.kcalText}
-                  onChange={(event) => onChange(line.key, event.target.value)}
-                  placeholder={line.estimated === null && !line.enteredManually ? "手入力してください" : undefined}
-                  aria-label={`${line.name}のカロリー`}
-                  className="h-12 w-28 min-w-0 rounded-xl border border-[#E4D7C6] bg-[#FBF6EE] px-3 text-base outline-none focus:border-[#F5821F]"
-                />
-              </label>
-              {line.estimated === null && !line.enteredManually ? (
-                <p className="mt-1 text-xs text-zinc-600">手入力してください</p>
-              ) : null}
-            </li>
-          );
-        })}
-      </ul>
-      <button type="button" className={`${primaryButton} mt-4`} disabled={pending || lines.length === 0} onClick={onSave}>
-        {pending ? "登録しています…" : "この内容で登録"}
-      </button>
-      <button
-        type="button"
-        className="mt-2 inline-flex min-h-11 items-center text-sm text-zinc-600 underline"
-        onClick={onBack}
-        disabled={pending}
-      >
-        入力に戻る
-      </button>
+        <button
+          type="button"
+          className="mt-1 inline-flex min-h-11 items-center text-sm text-[#F27A1A]"
+          disabled={disabled}
+          onClick={onAdd}
+        >
+          ＋ 1品追加
+        </button>
+        {period === "間食" ? null : (
+          <>
+            <div className="my-3 border-t border-[#E8DCCB]" />
+            <ExclusiveChecks
+              name={`mealSource-${period}`}
+              legend={`${period}の種類`}
+              options={MEAL_SOURCES}
+              value={source}
+              onChange={onSource}
+              disabled={disabled}
+              idPrefix={`${period}-`}
+            />
+          </>
+        )}
+      </div>
     </section>
   );
 }

@@ -17,7 +17,14 @@ import {
   type MealPeriod,
   type MealSource,
 } from "@/lib/meal-slot";
-import { bulkLineProblem, fillBulkEstimates, normalizeBulkLine, readDraftKcal } from "@/lib/bulk-meals";
+import {
+  BULK_MEAL_LINE_LIMIT,
+  BULK_MEAL_LINE_MAX_LENGTH,
+  bulkLineProblem,
+  fillBulkEstimates,
+  normalizeBulkLine,
+  readDraftKcal,
+} from "@/lib/bulk-meals";
 import { classifyDishCategory, estimateDishKcal, estimateDishesKcal } from "@/lib/claude";
 import { getAuthUserId } from "@/lib/supabase/server";
 import {
@@ -349,6 +356,152 @@ export async function saveBulkMeals(input: {
     return { error: null, savedAt: Date.now(), reaction: await reactionFor(userId) };
   } catch (error) {
     return { error: failureMessage(error), savedAt: null };
+  }
+}
+
+export type BulkRegisterLineInput = {
+  key: string;
+  name: string;
+  mealPeriod: string;
+  mealSource: string | null;
+  kcal?: string | null;
+};
+
+export type BulkRegisterResult = {
+  error: string | null;
+  savedKeys: string[];
+  lineErrors: Record<string, string>;
+  savedAt: number | null;
+  reaction?: MealFormState["reaction"];
+};
+
+const ESTIMATE_KCAL_ERROR = "カロリーを推定できませんでした。kcalを入力してください。";
+
+export async function registerBulkMeals(input: {
+  date: string;
+  lines: BulkRegisterLineInput[];
+}): Promise<BulkRegisterResult> {
+  const empty: BulkRegisterResult = {
+    error: null,
+    savedKeys: [],
+    lineErrors: {},
+    savedAt: null,
+  };
+  if (!parseIsoDate(input.date)) {
+    return { ...empty, error: "日付が不正です。" };
+  }
+
+  const lineErrors: Record<string, string> = {};
+  const prepared: Array<{
+    key: string;
+    name: string;
+    mealPeriod: MealPeriod;
+    mealSource: MealSource | null;
+    manualKcal: number | null;
+  }> = [];
+
+  for (const line of input.lines) {
+    const name = normalizeBulkLine(line.name);
+    const rawKcal = String(line.kcal ?? "").trim();
+    if (!name && !rawKcal) {
+      continue;
+    }
+    if (!name) {
+      lineErrors[line.key] = "品名を入力してください。";
+      continue;
+    }
+    if (name.length > BULK_MEAL_LINE_MAX_LENGTH) {
+      lineErrors[line.key] = "1行は100文字までです。";
+      continue;
+    }
+    const choice = readBulkChoice(line.mealPeriod, line.mealSource);
+    if ("error" in choice && choice.error) {
+      lineErrors[line.key] = choice.error;
+      continue;
+    }
+    const kcal = readDraftKcal(rawKcal);
+    if (!kcal.ok) {
+      lineErrors[line.key] = "カロリーは0〜10000の整数で入力してください。";
+      continue;
+    }
+    prepared.push({
+      key: line.key,
+      name,
+      mealPeriod: choice.mealPeriod,
+      mealSource: choice.mealSource,
+      manualKcal: kcal.kcal,
+    });
+  }
+
+  if (prepared.length === 0) {
+    return {
+      ...empty,
+      error: Object.keys(lineErrors).length > 0 ? null : "料理名を入力してください。",
+      lineErrors,
+    };
+  }
+  if (prepared.length > BULK_MEAL_LINE_LIMIT) {
+    return { ...empty, error: "一度に登録できるのは30品までです。分けて登録してください。", lineErrors };
+  }
+
+  try {
+    const userId = await ensureUserId();
+    let filled: Array<(typeof prepared)[number] & { kcal: number | null; kcalSource: "manual" | "ai" }>;
+    try {
+      filled = await fillBulkEstimates(prepared, estimateDishesKcal);
+    } catch {
+      filled = [];
+      for (const line of prepared) {
+        if (line.manualKcal !== null) {
+          filled.push({ ...line, kcal: line.manualKcal, kcalSource: "manual" });
+          continue;
+        }
+        try {
+          const kcal = await estimateDishKcal(line.name);
+          filled.push({ ...line, kcal, kcalSource: "ai" });
+        } catch {
+          filled.push({ ...line, kcal: null, kcalSource: "ai" });
+        }
+      }
+    }
+
+    const savedKeys: string[] = [];
+    for (const line of filled) {
+      if (line.kcal === null) {
+        lineErrors[line.key] = ESTIMATE_KCAL_ERROR;
+        continue;
+      }
+      try {
+        await insertMeal({
+          userId,
+          date: input.date,
+          name: line.name,
+          kcal: line.kcal,
+          favoriteId: null,
+          mealPeriod: line.mealPeriod,
+          mealSource: line.mealSource,
+          kcalSource: line.kcalSource,
+        });
+        savedKeys.push(line.key);
+      } catch (error) {
+        lineErrors[line.key] = failureMessage(error);
+      }
+    }
+
+    if (savedKeys.length > 0) {
+      await rememberEngagement(userId, input.date);
+      refreshDay(input.date);
+    }
+
+    return {
+      error: null,
+      savedKeys,
+      lineErrors,
+      savedAt: savedKeys.length > 0 ? Date.now() : null,
+      reaction: savedKeys.length > 0 ? await reactionFor(userId) : null,
+    };
+  } catch (error) {
+    return { ...empty, error: failureMessage(error), lineErrors };
   }
 }
 

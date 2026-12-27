@@ -80,8 +80,8 @@ export function DiaryCard({
   }
 
   return (
-    <section className="mt-4 rounded-2xl bg-[#E7DCC8] p-4 sm:p-5" aria-label="今日のひとこと">
-      <h3 className="text-sm font-medium text-[#F5821F]">今日のひとこと</h3>
+    <section className="mt-4 rounded-2xl border border-[#D9CBB8] bg-[#EFE6D8] p-4 sm:p-5" aria-label="今日のひとこと">
+      <h3 className="text-sm font-medium text-[#6B5344]">今日のひとこと</h3>
       <p className="mt-2 text-xs leading-5 break-words text-zinc-700">{DIARY_PRIVACY_NOTICE}</p>
       {future ? (
         <p className="mt-3 text-sm leading-6 text-zinc-600">今日より先の日付には書けません。</p>

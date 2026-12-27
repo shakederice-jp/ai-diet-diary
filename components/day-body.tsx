@@ -136,10 +136,17 @@ export async function DayBody({
   const usage = screen.ok ? screen.usage : {};
   return (
     <>
+      <WeightRecordPanel
+        date={date}
+        initialMeasuredAt={dateTimeLocalOnPageDate(date)}
+        records={weights.records}
+        loadError={weights.error}
+      />
+
       <MealEntryForm date={date} meals={meals} />
-      <section className="mt-6 rounded-2xl bg-[#E7DCC8] p-5">
-        <p className="text-sm text-zinc-600">この日の合計</p>
-        <p className={`mt-1 text-4xl font-semibold text-[#F5821F] ${kcalFigure}`}>
+      <section className="mt-8 rounded-2xl border border-[#D9CBB8] bg-[#EFE6D8] p-5">
+        <p className="text-sm font-medium text-[#6B5344]">この日の合計</p>
+        <p className={`mt-1 text-4xl font-semibold text-[#F27A1A] ${kcalFigure}`}>
           {formatKcal(dayTotal)}
         </p>
         <div className="mt-5">
@@ -152,11 +159,11 @@ export async function DayBody({
       )}
 
       <section className="mt-8">
-        <h2 className="text-sm font-medium text-zinc-950 dark:text-zinc-50">この日の記録</h2>
+        <h2 className="text-sm font-medium text-[#6B5344] dark:text-zinc-50">この日の記録</h2>
         {screen.ok ? (
           <Suspense
             fallback={
-              <p className="mt-4 rounded-2xl bg-[#E7DCC8] px-5 py-4 text-sm text-zinc-600">
+              <p className="mt-4 rounded-2xl border border-[#D9CBB8] bg-[#EFE6D8] px-5 py-4 text-sm text-zinc-600">
                 コメントをまとめています…
               </p>
             }
@@ -167,13 +174,6 @@ export async function DayBody({
         <DiarySection userId={userId} date={date} />
         {screen.ok ? <DailyCalorieBand meals={meals} dailyGoal={dailyCalorieGoalFromWeekly(goal)} /> : null}
       </section>
-
-      <WeightRecordPanel
-        date={date}
-        initialMeasuredAt={dateTimeLocalOnPageDate(date)}
-        records={weights.records}
-        loadError={weights.error}
-      />
 
       <StepRecordPanel date={date} record={steps.record} loadError={steps.error} />
 
