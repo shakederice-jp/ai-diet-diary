@@ -15,7 +15,6 @@ import {
   GUIDE_SAMPLE_WEIGHTS,
   type GuideFeatureId,
 } from "@/lib/guide-lp";
-import { weeklyLimitDisplay } from "@/lib/weekly-limit-display";
 
 const kcalFigure = "font-mono tabular-nums slashed-zero";
 
@@ -175,28 +174,20 @@ function SampleWeight() {
 }
 
 function SampleWeekly() {
-  const view = weeklyLimitDisplay(GUIDE_SAMPLE_WEEKLY_TOTAL, GUIDE_SAMPLE_WEEKLY_LIMIT);
-  const marker = `${view.markerPercent}%`;
+  const excess = GUIDE_SAMPLE_WEEKLY_TOTAL - GUIDE_SAMPLE_WEEKLY_LIMIT;
   return (
     <SampleFrame label={GUIDE_SAMPLE_LABELS.weekly}>
-      <p className="text-sm text-zinc-700">今週の上限</p>
-      <p className="mt-1 flex items-baseline gap-1">
-        <span className={`text-2xl font-semibold text-zinc-950 ${kcalFigure}`}>{formatKcal(GUIDE_SAMPLE_WEEKLY_LIMIT)}</span>
-        <span className="text-sm text-zinc-600">以内</span>
+      <p className="text-sm font-medium text-zinc-950">月のまとめ</p>
+      <p className="mt-3 text-sm text-zinc-800">
+        上限以内だった週: <span className={kcalFigure}>0</span>週
       </p>
-      <div className="relative mt-4 pt-4">
-        <span className="absolute top-0 -translate-x-1/2 text-[11px] text-zinc-600" style={{ left: marker }}>
-          上限
+      <p className="mt-2 flex flex-wrap justify-between gap-x-3 text-sm text-zinc-700">
+        <span>サンプルの週</span>
+        <span className={`text-right ${kcalFigure}`}>
+          {formatKcal(GUIDE_SAMPLE_WEEKLY_TOTAL)} / {formatKcal(GUIDE_SAMPLE_WEEKLY_LIMIT)} 超え
         </span>
-        <div className="relative h-3 overflow-hidden rounded-full bg-white">
-          <div className="absolute inset-y-0 left-0 bg-[#F27A1A]" style={{ width: `${view.orangePercent}%` }} />
-          <div className="absolute inset-y-0 bg-[#B5472B]" style={{ left: marker, width: `${view.redPercent}%` }} />
-          <div className="absolute inset-y-0 w-px bg-[#5C4033]" style={{ left: marker }} />
-        </div>
-      </div>
-      <p className={`mt-2 text-right text-xs text-zinc-600 ${kcalFigure}`}>上限の{view.percent}%</p>
-      <p className={`mt-2 text-base text-zinc-800 ${kcalFigure}`}>今週の合計 {formatKcal(GUIDE_SAMPLE_WEEKLY_TOTAL)}</p>
-      <p className={`text-base text-[#B5472B] ${kcalFigure}`}>上限を {formatKcal(view.excess)} 超えています</p>
+      </p>
+      <p className={`mt-2 text-sm text-[#B5472B] ${kcalFigure}`}>上限を {formatKcal(excess)} 超えています</p>
     </SampleFrame>
   );
 }

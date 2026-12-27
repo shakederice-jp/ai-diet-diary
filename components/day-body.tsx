@@ -2,7 +2,6 @@ import { Suspense } from "react";
 import { AdvisorNote } from "@/components/advisor-note";
 import { DiaryCard } from "@/components/diary-card";
 import { MealEntryForm } from "@/components/meal-entry-form";
-import { WeeklyLimitCard } from "@/components/weekly-limit-card";
 import { StepRecordPanel } from "@/components/step-record-panel";
 import { WeightRecordPanel } from "@/components/weight-record-panel";
 import { loadAdvisorComment, type AdvisorCommentView } from "@/lib/advisor-comment";
@@ -22,7 +21,6 @@ type ScreenResult =
       categories: MenuCategory[];
       favorites: FavoriteMenu[];
       usage: Record<string, FavoriteUse>;
-      weekTotal: number;
     }
   | { ok: false; error: string };
 
@@ -109,14 +107,13 @@ export async function DayBody({
     });
   });
 
-  const [goal, storedGoal, screen, weights, steps] = await Promise.all([
+  const [, storedGoal, screen, weights, steps] = await Promise.all([
     goalPromise,
     storedGoalPromise,
     screenPromise,
     weightsPromise,
     stepsPromise,
   ]);
-  const weekTotal = screen.ok ? screen.weekTotal : 0;
   const meals = screen.ok ? screen.meals : [];
   const categories = screen.ok ? screen.categories : [];
   const favorites = screen.ok ? screen.favorites : [];
@@ -138,9 +135,6 @@ export async function DayBody({
         favorites={favorites}
         usage={usage}
       />
-      <section className="mt-8 rounded-2xl border border-[#D9CBB8] bg-[#EFE6D8] p-5">
-        <WeeklyLimitCard weekTotal={weekTotal} limit={goal} />
-      </section>
 
       {screen.ok ? null : (
         <p className="mt-4 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-800">{screen.error}</p>

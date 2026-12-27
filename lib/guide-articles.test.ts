@@ -34,6 +34,7 @@ const CALORIE_ON = "2026-11-06";
 const SCREEN_ON = "2026-12-27";
 const SCREEN = new Set<string>([
   "ai-calorie",
+  "weekly-limit",
   "record-diet-tips",
   "health-planet",
   "voice-and-bulk-input",
