@@ -9,6 +9,7 @@ import {
   MAX_HEALTHPLANET_RANGE_MS,
   buildSyncWindows,
 } from "@/lib/healthplanet-time";
+import { refreshStreakSnapshot } from "@/lib/engagement";
 import {
   getHealthPlanetToken,
   updateWeightSyncedAt,
@@ -125,6 +126,14 @@ export async function syncHealthPlanetWeights(
 
   if (windows.length > 0) {
     await updateWeightSyncedAt(userId, now.toISOString());
+  }
+
+  if (byMeasuredAt.size > 0) {
+    try {
+      await refreshStreakSnapshot(userId);
+    } catch {
+      // The weight rows are already saved. The next mypage view writes the streak.
+    }
   }
 
   return { status: "synced", saved: byMeasuredAt.size };

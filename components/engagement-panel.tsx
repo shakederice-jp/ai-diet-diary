@@ -4,8 +4,10 @@ import {
   affectionStageLabel,
   formatMonthDay,
   loadEngagement,
+  loadHomeFreezeOffer,
   type EngagementSnapshot,
 } from "@/lib/engagement";
+import { logHomeTiming } from "@/lib/home-timing";
 import { getAuthUserId } from "@/lib/supabase/server";
 
 function engagementErrorMessage(error: unknown) {
@@ -22,23 +24,34 @@ export async function EngagementPanel({ surface }: { surface: "home" | "mypage" 
     return null;
   }
 
+  if (surface === "home") {
+    const startedAt = Date.now();
+    let offerDate: string | null;
+    try {
+      offerDate = await loadHomeFreezeOffer(userId);
+    } catch (error) {
+      logHomeTiming("freeze", startedAt);
+      return (
+        <p className="rounded-2xl bg-red-50 px-4 py-3 text-sm text-red-800">{engagementErrorMessage(error)}</p>
+      );
+    }
+    logHomeTiming("freeze", startedAt);
+    if (!offerDate) {
+      return null;
+    }
+    return (
+      <section className="rounded-2xl bg-[#F3EBDD] px-4 py-3" aria-label="フリーズの確認">
+        <FreezeChoice missedOn={offerDate} label={formatMonthDay(offerDate)} />
+      </section>
+    );
+  }
+
   let snapshot: EngagementSnapshot;
   try {
     snapshot = await loadEngagement(userId);
   } catch (error) {
     return (
       <p className="rounded-2xl bg-red-50 px-4 py-3 text-sm text-red-800">{engagementErrorMessage(error)}</p>
-    );
-  }
-
-  if (surface === "home") {
-    if (!snapshot.offerDate) {
-      return null;
-    }
-    return (
-      <section className="rounded-2xl bg-[#F3EBDD] px-4 py-3" aria-label="フリーズの確認">
-        <FreezeChoice missedOn={snapshot.offerDate} label={formatMonthDay(snapshot.offerDate)} />
-      </section>
     );
   }
 

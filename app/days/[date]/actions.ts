@@ -6,7 +6,7 @@ import { parseIsoDate } from "@/lib/calendar";
 import { getAdvisor } from "@/lib/advisors";
 import { getAdvisorPreference } from "@/lib/advisor-store";
 import { pickReaction } from "@/lib/reactions";
-import { syncDayEngagement } from "@/lib/engagement";
+import { refreshStreakSnapshot, syncDayEngagement } from "@/lib/engagement";
 import { parseDistanceKm, parseSteps, saveManualSteps, updateManualSteps, deleteManualSteps } from "@/lib/steps";
 import {
   mealPeriodForTokyoHour,
@@ -98,6 +98,11 @@ async function rememberEngagement(userId: string, date: string) {
     await syncDayEngagement(userId, date);
   } catch {
     // The meal or weight row is already saved. The panel reports a missing table.
+  }
+  try {
+    await refreshStreakSnapshot(userId);
+  } catch {
+    // Ranking uses the saved streak. The next mypage view writes it again.
   }
 }
 

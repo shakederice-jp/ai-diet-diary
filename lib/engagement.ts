@@ -3,7 +3,7 @@ import { getAdvisorPreference } from "@/lib/advisor-store";
 import { tokyoToday } from "@/lib/calendar";
 import { listMeals } from "@/lib/meals";
 import { createDataClient } from "@/lib/supabase/server";
-import { tokyoDateFromInstant } from "@/lib/weight-format";
+import { tokyoDateFromInstant, tokyoDayRange } from "@/lib/weight-format";
 import { listWeightsOnDate } from "@/lib/weights";
 
 export const FREEZES_PER_MONTH = 2;
@@ -147,6 +147,22 @@ async function listMealDates(userId: string) {
   return ((data ?? []) as Array<{ recorded_on: string }>).map((row) => row.recorded_on);
 }
 
+async function listMealDatesBetween(userId: string, start: string, end: string) {
+  const supabase = await createDataClient();
+  const { data, error } = await supabase
+    .from("meal_records")
+    .select("recorded_on")
+    .eq("user_id", userId)
+    .gte("recorded_on", start)
+    .lte("recorded_on", end);
+
+  if (error) {
+    throw new Error(`Failed to load meal dates: ${error.message}`);
+  }
+
+  return ((data ?? []) as Array<{ recorded_on: string }>).map((row) => row.recorded_on);
+}
+
 async function listWeightDates(userId: string) {
   const supabase = await createDataClient();
   const { data, error } = await supabase
@@ -155,6 +171,24 @@ async function listWeightDates(userId: string) {
     .eq("user_id", userId)
     .order("measured_at", { ascending: false })
     .limit(1000);
+
+  if (error) {
+    throw new Error(`Failed to load weight dates: ${error.message}`);
+  }
+
+  return ((data ?? []) as Array<{ measured_at: string }>)
+    .map((row) => tokyoDateFromInstant(row.measured_at))
+    .filter((date): date is string => Boolean(date));
+}
+
+async function listWeightDatesBetween(userId: string, start: string, end: string) {
+  const supabase = await createDataClient();
+  const { data, error } = await supabase
+    .from("weight_records")
+    .select("measured_at")
+    .eq("user_id", userId)
+    .gte("measured_at", tokyoDayRange(start).start)
+    .lt("measured_at", tokyoDayRange(end).end);
 
   if (error) {
     throw new Error(`Failed to load weight dates: ${error.message}`);
@@ -211,6 +245,65 @@ async function listAffectionDates(userId: string, advisorId: AdvisorId) {
 export async function countAffection(userId: string, advisorId: AdvisorId) {
   const dates = await listAffectionDates(userId, advisorId);
   return dates.length;
+}
+
+export function freezeCheckNeedsHistory(input: {
+  today: string;
+  recordDates: Iterable<string>;
+  freezeDates: Iterable<string>;
+  declineDates: Iterable<string>;
+}) {
+  const records = new Set(input.recordDates);
+  const freezes = new Set(input.freezeDates);
+  const declines = new Set(input.declineDates);
+  const yesterday = shiftIsoDate(input.today, -1);
+  const dayBefore = shiftIsoDate(input.today, -2);
+  if (records.has(input.today)) {
+    return false;
+  }
+  const covered = (date: string) => records.has(date) || freezes.has(date);
+  if (covered(yesterday)) {
+    return false;
+  }
+  if (!(covered(dayBefore) && !declines.has(yesterday) && !records.has(yesterday))) {
+    return false;
+  }
+  const remainingForMiss = FREEZES_PER_MONTH - usedInMonth(freezes, yesterday.slice(0, 7));
+  if (remainingForMiss <= 0) {
+    return false;
+  }
+  return !records.has(dayBefore);
+}
+
+export async function loadHomeFreezeOffer(userId: string, now = new Date()) {
+  const today = tokyoToday(now).date;
+  const dayBefore = shiftIsoDate(today, -2);
+  const [freezeDates, declineDates, mealDates, weightDates] = await Promise.all([
+    listFreezeDates(userId),
+    listDeclineDates(userId),
+    listMealDatesBetween(userId, dayBefore, today),
+    listWeightDatesBetween(userId, dayBefore, today),
+  ]);
+  let recordDates = [...mealDates, ...weightDates];
+  if (freezeCheckNeedsHistory({ today, recordDates, freezeDates, declineDates })) {
+    const start = shiftIsoDate(today, -399);
+    const [moreMeals, moreWeights] = await Promise.all([
+      listMealDatesBetween(userId, start, today),
+      listWeightDatesBetween(userId, start, today),
+    ]);
+    recordDates = [...moreMeals, ...moreWeights];
+  }
+  return evaluateStreak({
+    today,
+    recordDates,
+    freezeDates,
+    declineDates,
+  }).offerDate;
+}
+
+export async function refreshStreakSnapshot(userId: string, now = new Date()) {
+  const streakDays = await loadStreakDays(userId, now);
+  await saveStreakSnapshot(userId, streakDays);
 }
 
 export async function loadStreakDays(userId: string, now = new Date()) {
