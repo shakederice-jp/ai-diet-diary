@@ -8,6 +8,7 @@ import { AddToHomeButton } from "@/components/add-to-home-button";
 import { AdvisorPicker } from "@/components/advisor-picker";
 import { EngagementPanel } from "@/components/engagement-panel";
 import { HealthPlanetSettings } from "@/components/health-planet-settings";
+import { FavoriteMenuPanel } from "@/components/favorite-menu-panel";
 import { FavoriteSnsForm } from "@/components/favorite-sns-form";
 import { WeekStartForm } from "@/components/week-start-form";
 import { WeightAxisForm } from "@/components/weight-axis-form";
@@ -16,6 +17,7 @@ import { formatWeightAxisKg } from "@/lib/weight-axis";
 import { navPrimary, navQuiet, navSecondary } from "@/components/nav-styles";
 import { ShareCardList } from "@/components/share-card-list";
 import { getAdvisorPreference } from "@/lib/advisor-store";
+import { ensureDefaultCategories, listFavoriteUsage, listFavorites } from "@/lib/meals";
 import { listOwnShareCards } from "@/lib/share-store";
 import { redirect } from "next/navigation";
 import { GUIDE_LINKS } from "@/lib/guide-links";
@@ -119,6 +121,9 @@ export default async function MyPage({
           </SubmitButton>
         </form>
         <HealthPlanetSettings userId={userId} status={params.healthplanet} reason={params.reason} />
+        <Suspense fallback={<p className="mt-8 text-sm text-zinc-600">いつものメニューを読み込んでいます…</p>}>
+          <FavoriteMenus userId={userId} />
+        </Suspense>
         <FavoriteSnsForm />
         <WeekStartForm weekStartsOn={weekStartsOn} />
         <AddToHomeButton className="mt-10" />
@@ -142,6 +147,21 @@ async function loadWeightAxis(userId: string) {
       maxKg: "",
       loadError: "縦軸の設定を読み込めませんでした。グラフは自動の範囲のままです。",
     };
+  }
+}
+
+async function FavoriteMenus({ userId }: { userId: string }) {
+  try {
+    const categories = await ensureDefaultCategories(userId);
+    const favorites = await listFavorites(userId);
+    const usage = await listFavoriteUsage(userId, favorites);
+    return <FavoriteMenuPanel categories={categories} favorites={favorites} usage={usage} />;
+  } catch {
+    return (
+      <p className="mt-8 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-800">
+        いつものメニューを読み込めませんでした。
+      </p>
+    );
   }
 }
 

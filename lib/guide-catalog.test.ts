@@ -70,10 +70,10 @@ describe("guide chapters and sources", () => {
       newestGuideArticles(5).map((article) => article.slug),
       [
         "ai-calorie",
+        "record-diet-tips",
         "health-planet",
         "voice-and-bulk-input",
         "weighing-timing",
-        "ai-advisors",
       ],
     );
     const calorie = GUIDE_ARTICLES.find((article) => article.slug === "calorie-basics");

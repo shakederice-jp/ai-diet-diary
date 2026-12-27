@@ -30,19 +30,24 @@ import { getAuthUserId } from "@/lib/supabase/server";
 import {
   addCategory,
   deleteCategory,
+  defaultCategoryForPeriod,
   deleteFavorite,
   deleteMeal,
   ensureDefaultCategories,
   getFavorite,
+  getFavoriteByName,
   getMeal,
+  insertFavorite,
   insertMeal,
   insertMeals,
+  listFavorites,
   listMeals,
   renameCategory,
   updateFavorite,
   updateMeal,
   upsertFavorite,
 } from "@/lib/meals";
+import { findFavoriteByName, normalizeFavoriteName } from "@/lib/favorite-menu";
 import {
   parseTokyoDateTimeLocal,
   parseWeightKg,
@@ -366,6 +371,7 @@ export type BulkRegisterLineInput = {
   mealPeriod: string;
   mealSource: string | null;
   kcal?: string | null;
+  saveUsual?: boolean;
 };
 
 export type BulkRegisterResult = {
@@ -381,6 +387,13 @@ export type BulkRegisterResult = {
     mealPeriod: MealPeriod;
     mealSource: MealSource | null;
     kcalSource: KcalSource;
+  }>;
+  favorites?: Array<{
+    id: string;
+    name: string;
+    kcal: number;
+    categoryId: string;
+    createdAt: string;
   }>;
 };
 
@@ -407,6 +420,7 @@ export async function registerBulkMeals(input: {
     mealPeriod: MealPeriod;
     mealSource: MealSource | null;
     manualKcal: number | null;
+    saveUsual: boolean;
   }> = [];
 
   for (const line of input.lines) {
@@ -439,6 +453,7 @@ export async function registerBulkMeals(input: {
       mealPeriod: choice.mealPeriod,
       mealSource: choice.mealSource,
       manualKcal: kcal.kcal,
+      saveUsual: line.saveUsual === true,
     });
   }
 
@@ -474,6 +489,7 @@ export async function registerBulkMeals(input: {
       }
     }
 
+    let favorites = await listFavorites(userId).catch(() => []);
     const savedKeys: string[] = [];
     for (const line of filled) {
       if (line.kcal === null) {
@@ -481,17 +497,39 @@ export async function registerBulkMeals(input: {
         continue;
       }
       try {
+        let favoriteId = findFavoriteByName(favorites, line.name)?.id ?? null;
         await insertMeal({
           userId,
           date: input.date,
           name: line.name,
           kcal: line.kcal,
-          favoriteId: null,
+          favoriteId,
           mealPeriod: line.mealPeriod,
           mealSource: line.mealSource,
           kcalSource: line.kcalSource,
         });
         savedKeys.push(line.key);
+        if (line.saveUsual && !favoriteId) {
+          try {
+            const category = await defaultCategoryForPeriod(userId, line.mealPeriod);
+            const savedFavorite = await insertFavorite({
+              userId,
+              name: line.name,
+              kcal: line.kcal,
+              categoryId: category.id,
+            });
+            favorites = [...favorites, savedFavorite];
+          } catch (error) {
+            const existing = await getFavoriteByName(userId, line.name).catch(() => null);
+            if (existing) {
+              favorites = favorites.some((item) => item.id === existing.id)
+                ? favorites
+                : [...favorites, existing];
+            } else {
+              lineErrors[line.key] = failureMessage(error);
+            }
+          }
+        }
       } catch (error) {
         lineErrors[line.key] = failureMessage(error);
       }
@@ -503,6 +541,7 @@ export async function registerBulkMeals(input: {
     }
 
     let meals: BulkRegisterResult["meals"];
+    let nextFavorites: BulkRegisterResult["favorites"];
     if (savedKeys.length > 0) {
       try {
         meals = (await listMeals(userId, input.date)).map((meal) => ({
@@ -516,6 +555,11 @@ export async function registerBulkMeals(input: {
       } catch {
         meals = undefined;
       }
+      try {
+        nextFavorites = await listFavorites(userId);
+      } catch {
+        nextFavorites = favorites;
+      }
     }
 
     return {
@@ -525,9 +569,67 @@ export async function registerBulkMeals(input: {
       savedAt: savedKeys.length > 0 ? Date.now() : null,
       reaction: savedKeys.length > 0 ? await reactionFor(userId) : null,
       meals,
+      favorites: nextFavorites,
     };
   } catch (error) {
     return { ...empty, error: failureMessage(error), lineErrors };
+  }
+}
+
+export async function rememberFavoriteFromMeal(input: {
+  date: string;
+  name: string;
+  kcal: number;
+  mealPeriod: string;
+}) {
+  if (!parseIsoDate(input.date)) {
+    return { error: "日付が不正です。", favorite: null };
+  }
+  const mealPeriod = parseMealPeriod(input.mealPeriod);
+  if (!mealPeriod) {
+    return { error: "時間帯を1つ選んでください。", favorite: null };
+  }
+  const name = normalizeFavoriteName(input.name).slice(0, 80);
+  const kcal = parseManualKcal(String(input.kcal));
+  if (!name) {
+    return { error: "料理名を入力してください。", favorite: null };
+  }
+  if (kcal === null) {
+    return { error: "カロリーは0〜10000の整数で入力してください。", favorite: null };
+  }
+
+  try {
+    const userId = await ensureUserId();
+    const existing = await getFavoriteByName(userId, name);
+    if (existing) {
+      return { error: null, favorite: existing, already: true };
+    }
+    const category = await defaultCategoryForPeriod(userId, mealPeriod);
+    const favorite = await insertFavorite({
+      userId,
+      name,
+      kcal,
+      categoryId: category.id,
+    });
+    refreshDay(input.date);
+    return { error: null, favorite, already: false };
+  } catch (error) {
+    return { error: failureMessage(error), favorite: null };
+  }
+}
+
+export async function forgetFavoriteMenu(date: string, favoriteId: string) {
+  if (!parseIsoDate(date) || !UUID_PATTERN.test(favoriteId)) {
+    return { error: "メニューが見つかりません。" };
+  }
+
+  try {
+    const userId = await ensureUserId();
+    await deleteFavorite(userId, favoriteId);
+    refreshDay(date);
+    return { error: null };
+  } catch (error) {
+    return { error: failureMessage(error) };
   }
 }
 

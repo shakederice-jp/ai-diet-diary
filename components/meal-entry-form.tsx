@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, useSyncExternalStore, type ClipboardEvent,
 import { registerBulkMeals, type MealFormState } from "@/app/days/[date]/actions";
 import { DailyCalorieBand } from "@/components/daily-calorie-band";
 import { ExclusiveChecks } from "@/components/exclusive-checks";
+import { FavoriteQuickPicks } from "@/components/favorite-quick-picks";
 import { GuideLinks } from "@/components/guide-links";
 import type { MealRecordItem } from "@/components/meal-record-list";
 import { RecordedMealCard } from "@/components/recorded-meal-card";
@@ -24,7 +25,9 @@ import {
   type DraftMealRow,
 } from "@/lib/bulk-meals";
 import { formatKcal } from "@/lib/calendar";
+import { findFavoriteByName, placeFavoriteInRows } from "@/lib/favorite-menu";
 import type { GuideLink } from "@/lib/guide-links";
+import type { FavoriteMenu, FavoriteUse, MenuCategory } from "@/lib/meals";
 import {
   MEAL_PERIODS,
   MEAL_SOURCES,
@@ -132,14 +135,22 @@ export function MealEntryForm({
   date,
   meals,
   dailyLimit,
+  categories,
+  favorites,
+  usage,
 }: {
   date: string;
   meals: MealRecordItem[];
   dailyLimit: number | null;
+  categories: MenuCategory[];
+  favorites: FavoriteMenu[];
+  usage: Record<string, FavoriteUse>;
 }) {
   const clock = useSyncExternalStore(subscribeClock, readClock, () => serverClock);
   const speechOk = useSyncExternalStore(subscribeClock, browserSpeechAvailable, () => null as boolean | null);
   const [recorded, setRecorded] = useState(meals);
+  const [savedFavorites, setSavedFavorites] = useState(favorites);
+  const [favoriteUsage, setFavoriteUsage] = useState(usage);
   const [drafts, setDrafts] = useState<Drafts>(emptyDrafts);
   const [rowErrors, setRowErrors] = useState<Record<string, string>>({});
   const [sources, setSources] = useState<Record<Exclude<MealPeriod, "間食">, MealSource>>({
@@ -182,6 +193,14 @@ export function MealEntryForm({
     setRecorded(meals);
   }, [meals]);
 
+  useEffect(() => {
+    setSavedFavorites(favorites);
+  }, [favorites]);
+
+  useEffect(() => {
+    setFavoriteUsage(usage);
+  }, [usage]);
+
   function nextRowKey() {
     lineKey.current += 1;
     return `row-${lineKey.current}`;
@@ -207,7 +226,11 @@ export function MealEntryForm({
     });
   }
 
-  function updateRow(period: MealPeriod, key: string, patch: Partial<Pick<DraftMealRow, "name" | "kcal">>) {
+  function updateRow(
+    period: MealPeriod,
+    key: string,
+    patch: Partial<Pick<DraftMealRow, "name" | "kcal" | "saveUsual">>,
+  ) {
     setDrafts((current) => ({
       ...current,
       [period]: current[period].map((row) => (row.key === key ? { ...row, ...patch } : row)),
@@ -346,6 +369,14 @@ export function MealEntryForm({
     }
   }
 
+  function applyFavorite(period: MealPeriod, favorite: FavoriteMenu) {
+    const key = nextRowKey();
+    setDrafts((current) => ({
+      ...current,
+      [period]: placeFavoriteInRows(current[period], favorite, key),
+    }));
+  }
+
   function addRow(period: MealPeriod) {
     const key = nextRowKey();
     let focusKey = key;
@@ -374,6 +405,7 @@ export function MealEntryForm({
       mealPeriod: MealPeriod;
       mealSource: MealSource | null;
       kcal: string;
+      saveUsual: boolean;
     }> = [];
     for (const period of shown) {
       for (const row of drafts[period]) {
@@ -397,6 +429,7 @@ export function MealEntryForm({
           mealPeriod: period,
           mealSource: period === "間食" ? null : sources[period],
           kcal,
+          saveUsual: row.saveUsual === true,
         });
       }
     }
@@ -446,6 +479,28 @@ export function MealEntryForm({
         if (result.meals) {
           setRecorded(result.meals);
         }
+        if (result.favorites) {
+          setSavedFavorites(result.favorites);
+        }
+        const savedAt = new Date().toISOString();
+        setFavoriteUsage((current) => {
+          const next = { ...current };
+          for (const line of lines) {
+            if (!saved.has(line.key)) {
+              continue;
+            }
+            const favorite = findFavoriteByName(savedFavorites, line.name);
+            if (!favorite) {
+              continue;
+            }
+            const previous = next[favorite.id] ?? { count: 0, lastUsedAt: null };
+            next[favorite.id] = {
+              count: previous.count + 1,
+              lastUsedAt: savedAt,
+            };
+          }
+          return next;
+        });
         setReaction(result.reaction ?? null);
         setNotice(true);
       }
@@ -481,6 +536,20 @@ export function MealEntryForm({
             rowErrors={rowErrors}
             date={date}
             recordedMeals={recorded.filter((meal) => meal.mealPeriod === period)}
+            categories={categories}
+            favorites={savedFavorites}
+            usage={favoriteUsage}
+            onFavorite={(favorite) => applyFavorite(period, favorite)}
+            onFavoriteSaved={(favorite) => {
+              setSavedFavorites((current) =>
+                current.some((item) => item.id === favorite.id || item.name === favorite.name)
+                  ? current
+                  : [...current, favorite],
+              );
+            }}
+            onFavoriteRemoved={(favoriteId) => {
+              setSavedFavorites((current) => current.filter((item) => item.id !== favoriteId));
+            }}
             onMealChanged={(meal) => {
               setRecorded((current) => current.map((item) => (item.id === meal.id ? meal : item)));
             }}
@@ -496,6 +565,7 @@ export function MealEntryForm({
             }}
             onName={(key, name) => updateRow(period, key, { name })}
             onKcal={(key, kcal) => updateRow(period, key, { kcal })}
+            onSaveUsual={(key, saveUsual) => updateRow(period, key, { saveUsual })}
             onNameKeyDown={(index, event) => onNameKeyDown(period, index, event)}
             onNamePaste={(index, event) => onNamePaste(period, index, event)}
             onAdd={() => addRow(period)}
@@ -568,12 +638,19 @@ function PeriodField({
   rowErrors,
   date,
   recordedMeals,
+  categories,
+  favorites,
+  usage,
+  onFavorite,
+  onFavoriteSaved,
+  onFavoriteRemoved,
   onMealChanged,
   onMealDeleted,
   source,
   onSource,
   onName,
   onKcal,
+  onSaveUsual,
   onNameKeyDown,
   onNamePaste,
   onAdd,
@@ -588,12 +665,19 @@ function PeriodField({
   rowErrors: Record<string, string>;
   date: string;
   recordedMeals: MealRecordItem[];
+  categories: MenuCategory[];
+  favorites: FavoriteMenu[];
+  usage: Record<string, FavoriteUse>;
+  onFavorite: (favorite: FavoriteMenu) => void;
+  onFavoriteSaved: (favorite: FavoriteMenu) => void;
+  onFavoriteRemoved: (favoriteId: string) => void;
   onMealChanged: (meal: MealRecordItem) => void;
   onMealDeleted: (id: string) => void;
   source: MealSource | null;
   onSource: (source: MealSource) => void;
   onName: (key: string, name: string) => void;
   onKcal: (key: string, kcal: string) => void;
+  onSaveUsual: (key: string, saveUsual: boolean) => void;
   onNameKeyDown: (index: number, event: KeyboardEvent<HTMLInputElement>) => void;
   onNamePaste: (index: number, event: ClipboardEvent<HTMLInputElement>) => void;
   onAdd: () => void;
@@ -639,8 +723,11 @@ function PeriodField({
               date={date}
               period={period}
               meals={recordedMeals}
+              favorites={favorites}
               onChanged={onMealChanged}
               onDeleted={onMealDeleted}
+              onFavoriteSaved={onFavoriteSaved}
+              onFavoriteRemoved={onFavoriteRemoved}
             />
             <div className="my-3 border-t border-[#E8DCCB]" />
           </>
@@ -648,7 +735,19 @@ function PeriodField({
         {recordedMeals.length > 0 ? (
           <p className="text-xs text-zinc-500">追加で登録する</p>
         ) : null}
-        <div className={`${recordedMeals.length > 0 ? "mt-2" : ""} flex flex-col gap-2`}>
+        <div className={recordedMeals.length > 0 ? "mt-2" : ""}>
+          <FavoriteQuickPicks
+            date={date}
+            period={period}
+            favorites={favorites}
+            usage={usage}
+            categories={categories}
+            disabled={disabled}
+            onPick={onFavorite}
+            onRemoved={onFavoriteRemoved}
+          />
+        </div>
+        <div className="mt-2 flex flex-col gap-2">
           {rows.map((row, index) => {
             const problem = rowErrors[row.key];
             return (
@@ -687,6 +786,16 @@ function PeriodField({
                     ×
                   </button>
                 </div>
+                <label className="mt-1 flex min-h-11 min-w-0 items-center gap-2 text-xs text-[#6B4A32]">
+                  <input
+                    type="checkbox"
+                    checked={row.saveUsual === true}
+                    disabled={disabled}
+                    onChange={(event) => onSaveUsual(row.key, event.target.checked)}
+                    className="size-4 shrink-0 accent-[#F27A1A]"
+                  />
+                  <span className="min-w-0 break-words">いつものメニューに追加</span>
+                </label>
                 {problem ? (
                   <p className="mt-1 text-xs text-red-700" role="alert">
                     {problem}

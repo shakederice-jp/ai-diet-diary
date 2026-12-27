@@ -459,6 +459,68 @@ export async function upsertFavorite(input: {
   return data.id as string;
 }
 
+export async function getFavoriteByName(userId: string, name: string) {
+  const supabase = await createDataClient();
+  const { data, error } = await supabase
+    .from("favorite_menus")
+    .select("id, name, kcal, category_id, created_at")
+    .eq("user_id", userId)
+    .eq("name", name)
+    .maybeSingle();
+
+  if (error) {
+    throw new Error(`Failed to load favorite menu: ${error.message}`);
+  }
+
+  if (!data) {
+    return null;
+  }
+
+  return mapFavorite(data as FavoriteRow);
+}
+
+export async function insertFavorite(input: {
+  userId: string;
+  name: string;
+  kcal: number;
+  categoryId: string;
+}) {
+  const supabase = await createDataClient();
+  const { data: category, error: categoryError } = await supabase
+    .from("menu_categories")
+    .select("id")
+    .eq("user_id", input.userId)
+    .eq("id", input.categoryId)
+    .maybeSingle();
+
+  if (categoryError || !category) {
+    throw new Error("カテゴリーが見つかりません。");
+  }
+
+  const { data, error } = await supabase
+    .from("favorite_menus")
+    .insert({
+      user_id: input.userId,
+      name: input.name,
+      kcal: input.kcal,
+      category_id: input.categoryId,
+    })
+    .select("id, name, kcal, category_id, created_at")
+    .single();
+
+  if (error) {
+    if (error.code === "23505") {
+      throw new Error("同じ名前のメニューがあります。");
+    }
+    throw new Error(`Failed to save favorite menu: ${error.message}`);
+  }
+  if (!data) {
+    throw new Error("メニューを保存できませんでした。");
+  }
+
+  return mapFavorite(data as FavoriteRow);
+}
+
 export async function getFavorite(userId: string, favoriteId: string) {
   const supabase = await createDataClient();
   const { data, error } = await supabase
@@ -535,6 +597,24 @@ export async function deleteFavorite(userId: string, favoriteId: string) {
   if (!data || data.length === 0) {
     throw new Error("メニューが見つかりません。");
   }
+}
+
+export async function defaultCategoryForPeriod(userId: string, period: "間食" | "朝食" | "昼食" | "夕食") {
+  await ensureDefaultCategories(userId);
+  const categories = await listCategories(userId);
+  const preferred = period === "間食" ? "間食" : "その他";
+  const found = categories.find((category) => category.name === preferred);
+  if (found) {
+    return found;
+  }
+  if (preferred === "間食") {
+    await addCategory(userId, "間食");
+    const created = (await listCategories(userId)).find((category) => category.name === "間食");
+    if (created) {
+      return created;
+    }
+  }
+  return ensureOtherCategory(userId);
 }
 
 export async function ensureOtherCategory(userId: string) {

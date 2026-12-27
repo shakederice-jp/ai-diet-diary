@@ -8,6 +8,8 @@ export type DraftMealRow = {
   key: string;
   name: string;
   kcal: string;
+  favoriteId?: string | null;
+  saveUsual?: boolean;
 };
 
 export type BulkKcalLine = {
@@ -51,7 +53,7 @@ export function bulkLineProblem(lines: string[]) {
 }
 
 export function blankMealRow(key: string): DraftMealRow {
-  return { key, name: "", kcal: "" };
+  return { key, name: "", kcal: "", saveUsual: false };
 }
 
 export function draftRowName(row: DraftMealRow) {

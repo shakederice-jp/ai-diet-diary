@@ -1,25 +1,16 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import {
-  addFavoriteToDay,
-  createCategory,
-  removeCategory,
-  removeFavoriteMenu,
-  renameMenuCategory,
-  saveFavoriteMenu,
-} from "@/app/days/[date]/actions";
-import { SubmitButton } from "@/components/submit-button";
+  createFavoriteCategory,
+  removeFavoriteCategory,
+  removeFavoriteMenuItem,
+  renameFavoriteCategory,
+  saveFavoriteMenuItem,
+} from "@/app/mypage/actions";
 import { formatKcal } from "@/lib/calendar";
+import { FAVORITE_SORTS, sortFavorites, type FavoriteSortId } from "@/lib/favorite-menu";
 import type { FavoriteMenu, FavoriteUse, MenuCategory } from "@/lib/meals";
-
-const SORTS = [
-  { id: "often", label: "よく使う順" },
-  { id: "recent", label: "最近使った順" },
-  { id: "registered", label: "登録順" },
-] as const;
-
-type SortId = (typeof SORTS)[number]["id"];
 
 const fieldClass =
   "min-h-11 w-full rounded-xl border border-[#F5821F]/40 bg-white px-3 text-base outline-none focus:border-[#F5821F]";
@@ -29,34 +20,24 @@ const outlineButton =
   "inline-flex min-h-11 shrink-0 items-center justify-center rounded-full border border-[#F5821F] bg-[#FBF6EE] px-4 text-sm font-medium text-[#F5821F] hover:bg-[#E7DCC8] disabled:opacity-60";
 
 export function FavoriteMenuPanel({
-  date,
   categories,
   favorites,
   usage,
 }: {
-  date: string;
   categories: MenuCategory[];
   favorites: FavoriteMenu[];
   usage: Record<string, FavoriteUse>;
 }) {
-  const [sort, setSort] = useState<SortId>("often");
+  const [sort, setSort] = useState<FavoriteSortId>("often");
   const [openOverride, setOpenOverride] = useState<Record<string, boolean>>({});
   const [editingCategoryId, setEditingCategoryId] = useState<string | null>(null);
   const [categoryConfirmId, setCategoryConfirmId] = useState<string | null>(null);
   const [editingFavoriteId, setEditingFavoriteId] = useState<string | null>(null);
   const [favoriteConfirmId, setFavoriteConfirmId] = useState<string | null>(null);
+  const [categoryName, setCategoryName] = useState("");
   const locks = useRef(new Set<string>());
   const [pendingIds, setPendingIds] = useState<string[]>([]);
-  const [addedId, setAddedId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!addedId) {
-      return;
-    }
-    const timer = window.setTimeout(() => setAddedId(null), 2000);
-    return () => window.clearTimeout(timer);
-  }, [addedId]);
 
   function isOpen(categoryId: string, count: number) {
     if (categoryId in openOverride) {
@@ -86,20 +67,20 @@ export function FavoriteMenuPanel({
     setPendingIds((current) => current.filter((item) => item !== id));
   }
 
-  async function addMenu(favoriteId: string) {
-    if (!begin(favoriteId)) {
+  async function addGroup() {
+    if (!begin("new-category")) {
       return;
     }
     setError(null);
     try {
-      const result = await addFavoriteToDay(date, favoriteId);
+      const result = await createFavoriteCategory(categoryName);
       if (result.error) {
         setError(result.error);
         return;
       }
-      setAddedId(favoriteId);
+      setCategoryName("");
     } finally {
-      finish(favoriteId);
+      finish("new-category");
     }
   }
 
@@ -109,7 +90,7 @@ export function FavoriteMenuPanel({
     }
     setError(null);
     try {
-      const result = await saveFavoriteMenu(date, favorite.id, {
+      const result = await saveFavoriteMenuItem(favorite.id, {
         name: String(formData.get("name") ?? ""),
         kcal: String(formData.get("kcal") ?? ""),
         categoryId: String(formData.get("categoryId") ?? ""),
@@ -130,7 +111,7 @@ export function FavoriteMenuPanel({
     }
     setError(null);
     try {
-      const result = await removeFavoriteMenu(date, favoriteId);
+      const result = await removeFavoriteMenuItem(favoriteId);
       if (result.error) {
         setError(result.error);
         return;
@@ -148,7 +129,7 @@ export function FavoriteMenuPanel({
     }
     setError(null);
     try {
-      const result = await renameMenuCategory(date, categoryId, String(formData.get("name") ?? ""));
+      const result = await renameFavoriteCategory(categoryId, String(formData.get("name") ?? ""));
       if (result.error) {
         setError(result.error);
         return;
@@ -165,7 +146,7 @@ export function FavoriteMenuPanel({
     }
     setError(null);
     try {
-      const result = await removeCategory(date, categoryId);
+      const result = await removeFavoriteCategory(categoryId);
       if (result.error) {
         setError(result.error);
         return;
@@ -178,10 +159,13 @@ export function FavoriteMenuPanel({
   }
 
   return (
-    <section className="mt-8">
-      <h2 className="text-sm font-medium text-zinc-950 dark:text-zinc-50">よく使うメニュー</h2>
+    <section className="mt-8 border-t border-[#E4D7C6] pt-4">
+      <h2 className="text-xs font-medium text-zinc-500">いつものメニュー</h2>
+      <p className="mt-2 text-sm leading-6 text-zinc-600">
+        カテゴリーの追加と、品の編集・削除はここで行います。日付ページでは、品名の下のチェックか、登録した食事の「＋ いつものメニューに追加」から追加できます。
+      </p>
       <div className="mt-3 flex flex-wrap gap-2" role="radiogroup" aria-label="並び順">
-        {SORTS.map((option) => {
+        {FAVORITE_SORTS.map((option) => {
           const selected = sort === option.id;
           return (
             <button
@@ -201,21 +185,29 @@ export function FavoriteMenuPanel({
           );
         })}
       </div>
-      <form action={createCategory} className="mt-3 flex gap-2">
-        <input type="hidden" name="date" value={date} />
+      <form
+        className="mt-3 flex gap-2"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void addGroup();
+        }}
+      >
         <input
           name="name"
           maxLength={20}
+          value={categoryName}
+          onChange={(event) => setCategoryName(event.target.value)}
           placeholder="カテゴリーを追加"
           aria-label="新しいカテゴリー名"
           className="min-h-11 flex-1 rounded-xl border border-[#F5821F]/40 bg-white px-3 text-base outline-none focus:border-[#F5821F]"
         />
-        <SubmitButton
-          pendingLabel="追加しています…"
-          className="inline-flex min-h-11 items-center justify-center rounded-full border border-[#F5821F] px-4 text-sm font-medium text-[#F5821F]"
+        <button
+          type="submit"
+          disabled={pendingIds.includes("new-category")}
+          className="inline-flex min-h-11 items-center justify-center rounded-full border border-[#F5821F] px-4 text-sm font-medium text-[#F5821F] disabled:opacity-60"
         >
-          追加
-        </SubmitButton>
+          {pendingIds.includes("new-category") ? "追加しています…" : "追加"}
+        </button>
       </form>
       {error ? (
         <p className="mt-3 text-sm text-red-800" role="alert">
@@ -223,7 +215,7 @@ export function FavoriteMenuPanel({
         </p>
       ) : null}
       {categories.length === 0 ? (
-        <p className="mt-3 text-sm text-zinc-600 dark:text-zinc-400">
+        <p className="mt-3 text-sm text-zinc-600">
           料理を登録すると、和食や麺類などのカテゴリーに分類されます。
         </p>
       ) : (
@@ -332,10 +324,10 @@ export function FavoriteMenuPanel({
                   <ul className="mt-1 space-y-2">
                     {items.map((favorite) => {
                       const menuOpen = editingFavoriteId === favorite.id;
-                      const adding = pendingIds.includes(favorite.id);
+                      const busy = pendingIds.includes(favorite.id);
                       return (
                         <li key={favorite.id} className="rounded-2xl bg-[#FBF6EE] px-3 py-2">
-                          <div className="flex items-center gap-2">
+                          <div className="flex min-w-0 flex-wrap items-center gap-2">
                             <button
                               type="button"
                               className="flex min-h-11 min-w-0 flex-1 flex-wrap items-baseline gap-x-2 text-left"
@@ -362,18 +354,15 @@ export function FavoriteMenuPanel({
                             </button>
                             <button
                               type="button"
-                              className={outlineButton}
-                              disabled={adding}
-                              onClick={() => addMenu(favorite.id)}
+                              className={`${quietButton} text-red-800`}
+                              onClick={() => {
+                                setEditingFavoriteId(favorite.id);
+                                setFavoriteConfirmId(favorite.id);
+                              }}
                             >
-                              追加
+                              削除
                             </button>
                           </div>
-                          {addedId === favorite.id ? (
-                            <p className="mt-1 text-sm text-[#F5821F]" role="status">
-                              追加しました
-                            </p>
-                          ) : null}
                           {menuOpen ? (
                             <form
                               className="mt-2 flex flex-col gap-2"
@@ -419,7 +408,7 @@ export function FavoriteMenuPanel({
                                   </option>
                                 ))}
                               </select>
-                              <button type="submit" className={`${outlineButton} w-full`} disabled={adding}>
+                              <button type="submit" className={`${outlineButton} w-full`} disabled={busy}>
                                 保存
                               </button>
                               {favoriteConfirmId === favorite.id ? (
@@ -431,7 +420,7 @@ export function FavoriteMenuPanel({
                                     <button
                                       type="button"
                                       className={outlineButton}
-                                      disabled={adding}
+                                      disabled={busy}
                                       onClick={() => deleteMenu(favorite.id)}
                                     >
                                       はい
@@ -468,28 +457,4 @@ export function FavoriteMenuPanel({
       )}
     </section>
   );
-}
-
-function sortFavorites(
-  items: FavoriteMenu[],
-  sort: SortId,
-  usage: Record<string, FavoriteUse>,
-) {
-  return [...items].sort((left, right) => {
-    if (sort === "often") {
-      const diff = (usage[right.id]?.count ?? 0) - (usage[left.id]?.count ?? 0);
-      if (diff !== 0) {
-        return diff;
-      }
-    } else if (sort === "recent") {
-      const leftUsed = usage[left.id]?.lastUsedAt ?? "";
-      const rightUsed = usage[right.id]?.lastUsedAt ?? "";
-      if (leftUsed !== rightUsed) {
-        return leftUsed < rightUsed ? 1 : -1;
-      }
-    } else if (left.createdAt !== right.createdAt) {
-      return left.createdAt < right.createdAt ? -1 : 1;
-    }
-    return left.name.localeCompare(right.name, "ja");
-  });
 }

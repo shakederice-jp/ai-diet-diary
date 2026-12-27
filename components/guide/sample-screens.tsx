@@ -59,16 +59,33 @@ function SampleMeals() {
                 {group.items.map((item) => (
                   <li
                     key={`${group.period}-${item.name}`}
-                    className="flex items-center justify-between gap-2 rounded-xl bg-white px-3 py-2"
+                    className="rounded-xl bg-white px-3 py-2"
                   >
-                    <span className="text-base text-zinc-900">{item.name}</span>
-                    <span className="shrink-0 text-right text-sm text-zinc-600">
-                      <span className={kcalFigure}>{formatKcal(item.kcal)}</span>
-                      <span className="ml-2 text-xs text-[#8A7360]">{item.source}</span>
-                    </span>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-base text-zinc-900">{item.name}</span>
+                      <span className="shrink-0 text-right text-sm text-zinc-600">
+                        <span className={kcalFigure}>{formatKcal(item.kcal)}</span>
+                        <span className="ml-2 text-xs text-[#8A7360]">{item.source}</span>
+                      </span>
+                    </div>
+                    <p className="mt-1 text-xs text-[#8A7360]">✓ いつものメニュー</p>
                   </li>
                 ))}
               </ul>
+              <p className="mt-2 text-xs font-medium text-[#6B4A32]">いつものメニュー（押すと下の欄に入ります）</p>
+              <div className="mt-1.5 flex min-w-0 flex-wrap items-center gap-1.5">
+                {group.items.slice(0, 2).map((item) => (
+                  <span
+                    key={`${group.period}-${item.name}-quick`}
+                    className="inline-flex max-w-full min-h-9 items-center gap-1 rounded-full border border-[#F27A1A]/40 bg-white px-2.5 py-1 text-xs text-[#6B4A32]"
+                  >
+                    <span className="min-w-0 break-words">{item.name}</span>
+                    <span className={`shrink-0 ${kcalFigure}`}>{formatKcal(item.kcal)}</span>
+                  </span>
+                ))}
+                <span className="inline-flex min-h-9 items-center text-xs text-[#F27A1A]">もっと見る</span>
+                <span className="ml-auto inline-flex min-h-9 items-center text-xs text-[#F27A1A]">整理する</span>
+              </div>
             </section>
           );
         })}

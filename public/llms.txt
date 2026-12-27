@@ -5,7 +5,7 @@
 ## 主要ページ
 
 - [トップ](https://finance-tower.com/diet/): 食事名からAIがカロリーを推定し、体重をグラフ化する無料の記録アプリです。
-- [使い方](https://finance-tower.com/diet/howto): 食事と体重の記録、グラフ、目標、AIアドバイザー、連続記録の使い方です。
+- [使い方](https://finance-tower.com/diet/howto): 食事と体重の記録、いつものメニュー、グラフ、目標、AIアドバイザー、連続記録の使い方です。
 - [メモレバ ガイド](https://finance-tower.com/diet/guide): メモレバの紹介です。食事名からAIがカロリーを推定し、体重と週の上限、5人のAIアドバイザーで続ける、無料のAIダイエットマネジメント手帳（Webアプリ）です。運営は大手町調査室九課です。医療上の助言ではありません。
 - [メモレバとは](https://finance-tower.com/diet/guide/what-is-memolever): メモレバの定義、できること、料金、運営者の説明です。
 - [AIによるカロリー推定の仕組みと限界](https://finance-tower.com/diet/guide/ai-calorie): 食事名から一般的な量を想定する目安であること、誤差があること、手入力で直せることを説明します。誤差の一律の幅は公表していません。

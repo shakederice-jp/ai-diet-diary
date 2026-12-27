@@ -1,7 +1,6 @@
 import { Suspense } from "react";
 import { AdvisorNote } from "@/components/advisor-note";
 import { DiaryCard } from "@/components/diary-card";
-import { FavoriteMenuPanel } from "@/components/favorite-menu-panel";
 import { MealEntryForm } from "@/components/meal-entry-form";
 import { WeeklyLimitCard } from "@/components/weekly-limit-card";
 import { StepRecordPanel } from "@/components/step-record-panel";
@@ -131,7 +130,14 @@ export async function DayBody({
         loadError={weights.error}
       />
 
-      <MealEntryForm date={date} meals={meals} dailyLimit={storedGoal?.dailyKcal ?? null} />
+      <MealEntryForm
+        date={date}
+        meals={meals}
+        dailyLimit={storedGoal?.dailyKcal ?? null}
+        categories={categories}
+        favorites={favorites}
+        usage={usage}
+      />
       <section className="mt-8 rounded-2xl border border-[#D9CBB8] bg-[#EFE6D8] p-5">
         <WeeklyLimitCard weekTotal={weekTotal} limit={goal} />
       </section>
@@ -157,15 +163,6 @@ export async function DayBody({
       </section>
 
       <StepRecordPanel date={date} record={steps.record} loadError={steps.error} />
-
-      {screen.ok ? (
-        <FavoriteMenuPanel
-          date={date}
-          categories={categories}
-          favorites={favorites}
-          usage={usage}
-        />
-      ) : null}
     </>
   );
 }

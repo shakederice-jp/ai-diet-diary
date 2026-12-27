@@ -1,12 +1,20 @@
 "use client";
 
 import { useState } from "react";
-import { deleteMealRecord, updateMealRecord, type MealFormState } from "@/app/days/[date]/actions";
+import {
+  deleteMealRecord,
+  forgetFavoriteMenu,
+  rememberFavoriteFromMeal,
+  updateMealRecord,
+  type MealFormState,
+} from "@/app/days/[date]/actions";
 import { ExclusiveChecks } from "@/components/exclusive-checks";
 import type { MealRecordItem } from "@/components/meal-record-list";
 import { formatKcal } from "@/lib/calendar";
 import { MANUAL_KCAL_ERROR } from "@/lib/bulk-meals";
+import { findFavoriteByName } from "@/lib/favorite-menu";
 import { parseManualKcal } from "@/lib/manual-kcal";
+import type { FavoriteMenu } from "@/lib/meals";
 import {
   MEAL_SOURCES,
   kcalSourceLabel,
@@ -26,14 +34,20 @@ export function RecordedMealCard({
   date,
   period,
   meals,
+  favorites,
   onChanged,
   onDeleted,
+  onFavoriteSaved,
+  onFavoriteRemoved,
 }: {
   date: string;
   period: MealPeriod;
   meals: MealRecordItem[];
+  favorites: FavoriteMenu[];
   onChanged?: (meal: MealRecordItem) => void;
   onDeleted?: (id: string) => void;
+  onFavoriteSaved?: (favorite: FavoriteMenu) => void;
+  onFavoriteRemoved?: (favoriteId: string) => void;
 }) {
   return (
     <ul className="flex flex-col gap-2">
@@ -43,8 +57,11 @@ export function RecordedMealCard({
           date={date}
           period={period}
           meal={meal}
+          favorites={favorites}
           onChanged={onChanged}
           onDeleted={onDeleted}
+          onFavoriteSaved={onFavoriteSaved}
+          onFavoriteRemoved={onFavoriteRemoved}
         />
       ))}
     </ul>
@@ -55,14 +72,20 @@ function RecordedMealItem({
   date,
   period,
   meal,
+  favorites,
   onChanged,
   onDeleted,
+  onFavoriteSaved,
+  onFavoriteRemoved,
 }: {
   date: string;
   period: MealPeriod;
   meal: MealRecordItem;
+  favorites: FavoriteMenu[];
   onChanged?: (meal: MealRecordItem) => void;
   onDeleted?: (id: string) => void;
+  onFavoriteSaved?: (favorite: FavoriteMenu) => void;
+  onFavoriteRemoved?: (favoriteId: string) => void;
 }) {
   const [mode, setMode] = useState<"view" | "edit" | "delete">("view");
   const [name, setName] = useState(meal.name);
@@ -71,6 +94,48 @@ function RecordedMealItem({
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [rowError, setRowError] = useState<string | null>(null);
+  const [savingFavorite, setSavingFavorite] = useState(false);
+  const [removingFavorite, setRemovingFavorite] = useState(false);
+  const [confirmRemove, setConfirmRemove] = useState(false);
+  const [favoriteError, setFavoriteError] = useState<string | null>(null);
+  const registeredFavorite = findFavoriteByName(favorites, meal.name);
+  const registered = registeredFavorite !== null;
+
+  async function saveFavorite() {
+    if (savingFavorite || registered) {
+      return;
+    }
+    setSavingFavorite(true);
+    setFavoriteError(null);
+    const result = await rememberFavoriteFromMeal({
+      date,
+      name: meal.name,
+      kcal: meal.kcal,
+      mealPeriod: period,
+    });
+    setSavingFavorite(false);
+    if (result.error || !result.favorite) {
+      setFavoriteError(result.error ?? "メニューを保存できませんでした。");
+      return;
+    }
+    onFavoriteSaved?.(result.favorite);
+  }
+
+  async function removeFavorite() {
+    if (!registeredFavorite || removingFavorite) {
+      return;
+    }
+    setRemovingFavorite(true);
+    setFavoriteError(null);
+    const result = await forgetFavoriteMenu(date, registeredFavorite.id);
+    setRemovingFavorite(false);
+    if (result.error) {
+      setFavoriteError(result.error);
+      return;
+    }
+    setConfirmRemove(false);
+    onFavoriteRemoved?.(registeredFavorite.id);
+  }
 
   function beginEdit() {
     setName(meal.name);
@@ -263,6 +328,59 @@ function RecordedMealItem({
           <span className="text-[11px] text-zinc-500">{meal.mealSource}</span>
         )}
       </p>
+      <div className="mt-2">
+        {registered ? (
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <p className="text-xs font-medium text-[#8A7360]">✓ いつものメニュー</p>
+            {confirmRemove ? (
+              <div className="w-full rounded-xl border border-[#E4D7C6] bg-[#FBF6EE] px-3 py-2">
+                <p className="text-xs leading-5 text-zinc-800">
+                  いつものメニューからはずしますか？（食事の記録は残ります）
+                </p>
+                <div className="mt-2 flex min-w-0 flex-wrap gap-2">
+                  <button
+                    type="button"
+                    disabled={removingFavorite}
+                    onClick={() => removeFavorite()}
+                    className="inline-flex min-h-9 items-center rounded-full bg-[#F27A1A] px-3 text-xs font-medium text-white disabled:brightness-90"
+                  >
+                    {removingFavorite ? "はずしています…" : "はずす"}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={removingFavorite}
+                    onClick={() => setConfirmRemove(false)}
+                    className="inline-flex min-h-9 items-center rounded-full border border-[#F27A1A] px-3 text-xs font-medium text-[#F27A1A]"
+                  >
+                    キャンセル
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  setFavoriteError(null);
+                  setConfirmRemove(true);
+                }}
+                className="inline-flex min-h-9 items-center text-xs font-medium text-[#F27A1A]"
+              >
+                はずす
+              </button>
+            )}
+          </div>
+        ) : (
+          <button
+            type="button"
+            disabled={savingFavorite}
+            onClick={() => saveFavorite()}
+            className="inline-flex min-h-11 max-w-full items-center justify-center rounded-full border border-[#F27A1A] px-3 text-sm font-medium text-[#F27A1A] disabled:opacity-60"
+          >
+            {savingFavorite ? "追加しています…" : "＋ いつものメニューに追加"}
+          </button>
+        )}
+        {favoriteError ? <p className="mt-1 text-xs text-red-700">{favoriteError}</p> : null}
+      </div>
     </li>
   );
 }
