@@ -107,23 +107,3 @@ export async function saveDiaryReply(
   }
 }
 
-export async function saveDiaryShareReply(userId: string, date: string, shareReply: boolean) {
-  const current = await getDiaryEntry(userId, date);
-  if (!current) {
-    return { ok: false as const, error: "先にひとことを保存してください。" };
-  }
-  const next = current.replySensitive ? false : shareReply;
-  const supabase = await createDataClient();
-  const { error } = await supabase
-    .from("diary_entries")
-    .update({
-      share_reply: next,
-      updated_at: new Date().toISOString(),
-    })
-    .eq("user_id", userId)
-    .eq("entry_date", date);
-  if (error) {
-    throw new Error(error.message);
-  }
-  return { ok: true as const, shareReply: next, locked: current.replySensitive };
-}

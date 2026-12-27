@@ -37,6 +37,7 @@ import {
   getMeal,
   insertMeal,
   insertMeals,
+  listMeals,
   renameCategory,
   updateFavorite,
   updateMeal,
@@ -373,6 +374,14 @@ export type BulkRegisterResult = {
   lineErrors: Record<string, string>;
   savedAt: number | null;
   reaction?: MealFormState["reaction"];
+  meals?: Array<{
+    id: string;
+    name: string;
+    kcal: number;
+    mealPeriod: MealPeriod;
+    mealSource: MealSource | null;
+    kcalSource: KcalSource;
+  }>;
 };
 
 const ESTIMATE_KCAL_ERROR = "カロリーを推定できませんでした。kcalを入力してください。";
@@ -493,12 +502,29 @@ export async function registerBulkMeals(input: {
       refreshDay(input.date);
     }
 
+    let meals: BulkRegisterResult["meals"];
+    if (savedKeys.length > 0) {
+      try {
+        meals = (await listMeals(userId, input.date)).map((meal) => ({
+          id: meal.id,
+          name: meal.name,
+          kcal: meal.kcal,
+          mealPeriod: meal.mealPeriod,
+          mealSource: meal.mealSource,
+          kcalSource: meal.kcalSource,
+        }));
+      } catch {
+        meals = undefined;
+      }
+    }
+
     return {
       error: null,
       savedKeys,
       lineErrors,
       savedAt: savedKeys.length > 0 ? Date.now() : null,
       reaction: savedKeys.length > 0 ? await reactionFor(userId) : null,
+      meals,
     };
   } catch (error) {
     return { ...empty, error: failureMessage(error), lineErrors };

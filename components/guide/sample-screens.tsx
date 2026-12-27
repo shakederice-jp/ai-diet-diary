@@ -221,21 +221,21 @@ function SampleVoice() {
       </div>
       <p className="mt-2 text-xs leading-5 text-zinc-500">{GUIDE_SAMPLE_VOICE.hint}</p>
       <div className="mt-4 flex min-h-[52px] items-center justify-center rounded-full bg-[#F27A1A] px-6 text-base font-medium text-white">
-        まとめて登録
+        登録
       </div>
     </SampleFrame>
   );
 }
 
 function SampleDiary() {
-  const advisor = getAdvisor(GUIDE_SAMPLE_ADVISOR_ID);
   const within = GUIDE_SAMPLE_DIARY.weeks.filter((week) => week.within).length;
   return (
     <SampleFrame label={GUIDE_SAMPLE_LABELS.diary}>
       <p className="text-sm font-medium text-[#F27A1A]">今日のひとこと</p>
       <p className="mt-2 rounded-xl bg-white px-3 py-3 text-base leading-7 text-zinc-900">{GUIDE_SAMPLE_DIARY.body}</p>
-      <p className="mt-2 text-sm text-[#6B4A32]">{advisor.name}</p>
-      <p className="mt-1 text-base leading-7 text-zinc-700">{GUIDE_SAMPLE_DIARY.reply}</p>
+      <p className="mt-3 flex min-h-11 items-center justify-center rounded-full bg-[#F27A1A] px-4 text-sm font-medium text-white">
+        日記を保存
+      </p>
       <div className="mt-4 rounded-xl bg-white p-3">
         <p className="text-sm font-medium text-zinc-950">サンプルの月</p>
         <p className="mt-2 text-sm text-zinc-800">

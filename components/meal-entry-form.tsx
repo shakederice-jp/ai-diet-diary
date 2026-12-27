@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore, type ClipboardEvent, type KeyboardEvent } from "react";
 import { registerBulkMeals, type MealFormState } from "@/app/days/[date]/actions";
+import { DailyCalorieBand } from "@/components/daily-calorie-band";
 import { ExclusiveChecks } from "@/components/exclusive-checks";
 import { GuideLinks } from "@/components/guide-links";
 import type { MealRecordItem } from "@/components/meal-record-list";
@@ -130,12 +131,15 @@ function focusName(key: string) {
 export function MealEntryForm({
   date,
   meals,
+  dailyLimit,
 }: {
   date: string;
   meals: MealRecordItem[];
+  dailyLimit: number | null;
 }) {
   const clock = useSyncExternalStore(subscribeClock, readClock, () => serverClock);
   const speechOk = useSyncExternalStore(subscribeClock, browserSpeechAvailable, () => null as boolean | null);
+  const [recorded, setRecorded] = useState(meals);
   const [drafts, setDrafts] = useState<Drafts>(emptyDrafts);
   const [rowErrors, setRowErrors] = useState<Record<string, string>>({});
   const [sources, setSources] = useState<Record<Exclude<MealPeriod, "間食">, MealSource>>({
@@ -174,6 +178,10 @@ export function MealEntryForm({
     return () => window.clearTimeout(timer);
   }, [notice]);
 
+  useEffect(() => {
+    setRecorded(meals);
+  }, [meals]);
+
   function nextRowKey() {
     lineKey.current += 1;
     return `row-${lineKey.current}`;
@@ -184,7 +192,7 @@ export function MealEntryForm({
     (period) =>
       basePeriods.includes(period) ||
       revealed.includes(period) ||
-      meals.some((meal) => meal.mealPeriod === period),
+      recorded.some((meal) => meal.mealPeriod === period),
   );
   const hiddenLinks = (["昼食", "夕食"] as const).filter((period) => !shown.includes(period));
 
@@ -435,6 +443,9 @@ export function MealEntryForm({
       });
       setRowErrors({ ...errors, ...result.lineErrors });
       if (result.savedKeys.length > 0) {
+        if (result.meals) {
+          setRecorded(result.meals);
+        }
         setReaction(result.reaction ?? null);
         setNotice(true);
       }
@@ -449,7 +460,8 @@ export function MealEntryForm({
 
   return (
     <div className="mt-6 min-w-0">
-      <p className="text-xs leading-5 text-zinc-500">
+      <DailyCalorieBand meals={recorded} dailyLimit={dailyLimit} />
+      <p className="mt-3 text-xs leading-5 text-zinc-500">
         カロリーが分かるときは、kcalの欄に入れると、AIの推定を使わずにその数字を登録します
       </p>
       {speechOk === false ? (
@@ -468,7 +480,13 @@ export function MealEntryForm({
             rows={drafts[period]}
             rowErrors={rowErrors}
             date={date}
-            recordedMeals={meals.filter((meal) => meal.mealPeriod === period)}
+            recordedMeals={recorded.filter((meal) => meal.mealPeriod === period)}
+            onMealChanged={(meal) => {
+              setRecorded((current) => current.map((item) => (item.id === meal.id ? meal : item)));
+            }}
+            onMealDeleted={(id) => {
+              setRecorded((current) => current.filter((item) => item.id !== id));
+            }}
             source={period === "間食" ? null : sources[period]}
             onSource={(source) => {
               if (period === "間食") {
@@ -550,6 +568,8 @@ function PeriodField({
   rowErrors,
   date,
   recordedMeals,
+  onMealChanged,
+  onMealDeleted,
   source,
   onSource,
   onName,
@@ -568,6 +588,8 @@ function PeriodField({
   rowErrors: Record<string, string>;
   date: string;
   recordedMeals: MealRecordItem[];
+  onMealChanged: (meal: MealRecordItem) => void;
+  onMealDeleted: (id: string) => void;
   source: MealSource | null;
   onSource: (source: MealSource) => void;
   onName: (key: string, name: string) => void;
@@ -613,7 +635,13 @@ function PeriodField({
       <div className="px-3 py-3">
         {recordedMeals.length > 0 ? (
           <>
-            <RecordedMealCard date={date} period={period} meals={recordedMeals} />
+            <RecordedMealCard
+              date={date}
+              period={period}
+              meals={recordedMeals}
+              onChanged={onMealChanged}
+              onDeleted={onMealDeleted}
+            />
             <div className="my-3 border-t border-[#E8DCCB]" />
           </>
         ) : null}

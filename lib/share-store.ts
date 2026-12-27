@@ -270,8 +270,6 @@ export async function prepareShareDraft(userId: string, date: string): Promise<
   if (existing.missing) {
     return { ok: false, error: "シェア用のテーブルがありません。マイグレーションを適用してください。" };
   }
-  const replyLocked = Boolean(diary?.replySensitive);
-  const reply = diary?.aiReply && !replyLocked ? diary.aiReply : null;
   return {
     ok: true,
     draft: {
@@ -280,11 +278,11 @@ export async function prepareShareDraft(userId: string, date: string): Promise<
       streakDays,
       weightLabel,
       shareText: shareExcerpt(diary?.body ?? ""),
-      includeReply: Boolean(reply) && (diary?.shareReply ?? true),
-      replyLocked,
+      includeReply: false,
+      replyLocked: false,
       showStreak: existing.card ? existing.card.showStreak : true,
       showWeight: existing.card ? existing.card.showWeight : false,
-      reply,
+      reply: null,
       card: existing.card,
     },
   };
@@ -322,19 +320,16 @@ export async function publishShareCard(
   if (!advisorId) {
     return { ok: false as const, error: "アドバイザーを選ぶと、シェアできます。" };
   }
-  const replyLocked = Boolean(diary?.replySensitive);
-  const includeReply = input.includeReply && !replyLocked && Boolean(diary?.aiReply?.trim());
-  const replyText = includeReply ? (diary?.aiReply ?? "").trim().slice(0, 150) : "";
   const [streakDays, weightChange] = await Promise.all([
     currentStreakDays(userId),
     currentWeightLabel(userId),
   ]);
   const publishedStreak = visibleStreakDays(input.showStreak, streakDays);
   const publishedWeight = input.showWeight ? weightChange : null;
-  if (!shareText && !replyText && publishedStreak == null && !publishedWeight) {
+  if (!shareText && publishedStreak == null && !publishedWeight) {
     return { ok: false as const, error: "載せる文を書いてください。" };
   }
-  const text = replyText || " ";
+  const text = " ";
   const existing = await findOwnedCard(userId, dayShareHash(date));
   if (existing.missing) {
     return { ok: false as const, error: "シェア用のテーブルがありません。マイグレーションを適用してください。" };
@@ -417,7 +412,7 @@ export async function publishShareCard(
     card: {
       id,
       characterId: advisorId,
-      text: replyText,
+      text: " ",
       situation: shareText || null,
       showStreak: input.showStreak,
       showWeight: input.showWeight,

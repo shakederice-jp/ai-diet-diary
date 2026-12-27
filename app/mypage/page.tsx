@@ -8,6 +8,7 @@ import { AddToHomeButton } from "@/components/add-to-home-button";
 import { AdvisorPicker } from "@/components/advisor-picker";
 import { EngagementPanel } from "@/components/engagement-panel";
 import { HealthPlanetSettings } from "@/components/health-planet-settings";
+import { FavoriteSnsForm } from "@/components/favorite-sns-form";
 import { WeekStartForm } from "@/components/week-start-form";
 import { WeightAxisForm } from "@/components/weight-axis-form";
 import { WEEK_START_COOKIE, formatMonthParam, parseWeekStart, tokyoToday } from "@/lib/calendar";
@@ -118,6 +119,7 @@ export default async function MyPage({
           </SubmitButton>
         </form>
         <HealthPlanetSettings userId={userId} status={params.healthplanet} reason={params.reason} />
+        <FavoriteSnsForm />
         <WeekStartForm weekStartsOn={weekStartsOn} />
         <AddToHomeButton className="mt-10" />
         <SiteFooter className="mt-10" />

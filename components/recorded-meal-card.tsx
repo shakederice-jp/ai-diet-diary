@@ -26,15 +26,26 @@ export function RecordedMealCard({
   date,
   period,
   meals,
+  onChanged,
+  onDeleted,
 }: {
   date: string;
   period: MealPeriod;
   meals: MealRecordItem[];
+  onChanged?: (meal: MealRecordItem) => void;
+  onDeleted?: (id: string) => void;
 }) {
   return (
     <ul className="flex flex-col gap-2">
       {meals.map((meal) => (
-        <RecordedMealItem key={meal.id} date={date} period={period} meal={meal} />
+        <RecordedMealItem
+          key={meal.id}
+          date={date}
+          period={period}
+          meal={meal}
+          onChanged={onChanged}
+          onDeleted={onDeleted}
+        />
       ))}
     </ul>
   );
@@ -44,10 +55,14 @@ function RecordedMealItem({
   date,
   period,
   meal,
+  onChanged,
+  onDeleted,
 }: {
   date: string;
   period: MealPeriod;
   meal: MealRecordItem;
+  onChanged?: (meal: MealRecordItem) => void;
+  onDeleted?: (id: string) => void;
 }) {
   const [mode, setMode] = useState<"view" | "edit" | "delete">("view");
   const [name, setName] = useState(meal.name);
@@ -108,6 +123,13 @@ function RecordedMealItem({
       setError(result.error);
       return;
     }
+    onChanged?.({
+      ...meal,
+      name: trimmed,
+      kcal,
+      mealSource: nextSource,
+      kcalSource: kcal === meal.kcal ? meal.kcalSource : "manual",
+    });
     setMode("view");
   }
 
@@ -126,6 +148,7 @@ function RecordedMealItem({
       setError(result.error);
       return;
     }
+    onDeleted?.(meal.id);
     setMode("view");
   }
 

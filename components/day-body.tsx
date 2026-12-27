@@ -1,6 +1,5 @@
 import { Suspense } from "react";
 import { AdvisorNote } from "@/components/advisor-note";
-import { DailyCalorieBand } from "@/components/daily-calorie-band";
 import { DiaryCard } from "@/components/diary-card";
 import { FavoriteMenuPanel } from "@/components/favorite-menu-panel";
 import { MealEntryForm } from "@/components/meal-entry-form";
@@ -8,16 +7,14 @@ import { WeeklyLimitCard } from "@/components/weekly-limit-card";
 import { StepRecordPanel } from "@/components/step-record-panel";
 import { WeightRecordPanel } from "@/components/weight-record-panel";
 import { loadAdvisorComment, type AdvisorCommentView } from "@/lib/advisor-comment";
-import { getAdvisorPreference } from "@/lib/advisor-store";
-import { formatKcal, tokyoToday, type WeekStart } from "@/lib/calendar";
+import { tokyoToday, type WeekStart } from "@/lib/calendar";
 import { getDiaryEntry, type DiaryEntry } from "@/lib/diary";
 import { dailyCalorieGoalFromWeekly, getWeeklyCalorieGoal } from "@/lib/goals";
+import { getCalorieGoal } from "@/lib/user-settings";
 import { loadDayScreen, type FavoriteMenu, type FavoriteUse, type MenuCategory } from "@/lib/meals";
 import { listStepOnDate, type StepDayRecord } from "@/lib/steps";
 import { dateTimeLocalOnPageDate, type WeightDayRecord } from "@/lib/weight-format";
 import { listWeightsOnDate } from "@/lib/weights";
-
-const kcalFigure = "font-mono tabular-nums slashed-zero";
 
 type ScreenResult =
   | {
@@ -26,7 +23,6 @@ type ScreenResult =
       categories: MenuCategory[];
       favorites: FavoriteMenu[];
       usage: Record<string, FavoriteUse>;
-      dayTotal: number;
       weekTotal: number;
     }
   | { ok: false; error: string };
@@ -65,21 +61,12 @@ async function DayComment({
 }
 
 async function DiarySection({ userId, date }: { userId: string; date: string }) {
-  const [entry, advisorId] = await Promise.all([
-    getDiaryEntry(userId, date).then(
-      (value) => ({ entry: value, error: null as string | null }),
-      () => ({ entry: null as DiaryEntry | null, error: "日記を読み込めませんでした。" }),
-    ),
-    getAdvisorPreference(userId).catch(() => null),
-  ]);
+  const entry = await getDiaryEntry(userId, date).then(
+    (value) => ({ entry: value, error: null as string | null }),
+    () => ({ entry: null as DiaryEntry | null, error: "日記を読み込めませんでした。" }),
+  );
   return (
-    <DiaryCard
-      date={date}
-      today={tokyoToday().date}
-      entry={entry.entry}
-      advisorId={advisorId}
-      error={entry.error}
-    />
+    <DiaryCard date={date} today={tokyoToday().date} entry={entry.entry} error={entry.error} />
   );
 }
 
@@ -93,6 +80,7 @@ export async function DayBody({
   weekStartsOn: WeekStart;
 }) {
   const goalPromise = getWeeklyCalorieGoal(userId);
+  const storedGoalPromise = getCalorieGoal(userId).catch(() => null);
   const screenPromise: Promise<ScreenResult> = loadDayScreen(userId, date, weekStartsOn).then(
     (screen) => ({ ok: true as const, ...screen }),
     (error: unknown) => ({ ok: false as const, error: mealErrorMessage(error) }),
@@ -122,13 +110,13 @@ export async function DayBody({
     });
   });
 
-  const [goal, screen, weights, steps] = await Promise.all([
+  const [goal, storedGoal, screen, weights, steps] = await Promise.all([
     goalPromise,
+    storedGoalPromise,
     screenPromise,
     weightsPromise,
     stepsPromise,
   ]);
-  const dayTotal = screen.ok ? screen.dayTotal : 0;
   const weekTotal = screen.ok ? screen.weekTotal : 0;
   const meals = screen.ok ? screen.meals : [];
   const categories = screen.ok ? screen.categories : [];
@@ -143,15 +131,9 @@ export async function DayBody({
         loadError={weights.error}
       />
 
-      <MealEntryForm date={date} meals={meals} />
+      <MealEntryForm date={date} meals={meals} dailyLimit={storedGoal?.dailyKcal ?? null} />
       <section className="mt-8 rounded-2xl border border-[#D9CBB8] bg-[#EFE6D8] p-5">
-        <p className="text-sm font-medium text-[#6B5344]">この日の合計</p>
-        <p className={`mt-1 text-4xl font-semibold text-[#F27A1A] ${kcalFigure}`}>
-          {formatKcal(dayTotal)}
-        </p>
-        <div className="mt-5">
-          <WeeklyLimitCard weekTotal={weekTotal} limit={goal} />
-        </div>
+        <WeeklyLimitCard weekTotal={weekTotal} limit={goal} />
       </section>
 
       {screen.ok ? null : (
@@ -172,7 +154,6 @@ export async function DayBody({
           </Suspense>
         ) : null}
         <DiarySection userId={userId} date={date} />
-        {screen.ok ? <DailyCalorieBand meals={meals} dailyGoal={dailyCalorieGoalFromWeekly(goal)} /> : null}
       </section>
 
       <StepRecordPanel date={date} record={steps.record} loadError={steps.error} />

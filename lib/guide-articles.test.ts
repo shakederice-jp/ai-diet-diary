@@ -31,6 +31,16 @@ const SLUGS = [
 
 const ADDED_ON = "2026-11-05";
 const CALORIE_ON = "2026-11-06";
+const SCREEN_ON = "2026-12-27";
+const SCREEN = new Set<string>([
+  "ai-calorie",
+  "health-planet",
+  "voice-and-bulk-input",
+  "weighing-timing",
+  "ai-advisors",
+  "diary-and-share",
+  "monthly-summary-csv",
+]);
 const CALORIE = new Set<string>(["drinks-calorie-guide", "alcohol-calorie-guide", "home-dishes-calorie-guide"]);
 const ADDED = new Set<string>([
   "why-diet-log-stops",
@@ -93,7 +103,7 @@ describe("guide articles", () => {
       const headings = article.blocks.filter((block) => block.type === "h2");
       const headingMax =
         article.slug === "diary-and-share"
-          ? 8
+          ? 9
           : article.slug === "calorie-basics" || article.slug === "new-year-holidays"
             ? 7
             : article.slug === "recording-diet-vs-ai" ||
@@ -107,13 +117,15 @@ describe("guide articles", () => {
       const leadMin =
         article.slug === "recording-diet-vs-ai" || ADDED.has(article.slug) || CALORIE.has(article.slug) ? 1 : 2;
       assert.ok(article.lead.length >= leadMin && article.lead.length <= 3, article.slug);
-      const updatedOn = CALORIE.has(article.slug)
-        ? CALORIE_ON
-        : article.slug === "recording-diet-vs-ai"
-          ? "2026-11-03"
-          : ADDED.has(article.slug)
-            ? ADDED_ON
-            : MEMOLEVER_GUIDE_UPDATED_ON;
+      const updatedOn = SCREEN.has(article.slug)
+        ? SCREEN_ON
+        : CALORIE.has(article.slug)
+          ? CALORIE_ON
+          : article.slug === "recording-diet-vs-ai"
+            ? "2026-11-03"
+            : ADDED.has(article.slug)
+              ? ADDED_ON
+              : MEMOLEVER_GUIDE_UPDATED_ON;
       assert.equal(article.updatedOn, updatedOn);
       assert.ok(article.description.length > 0);
       const text = articleText(article);

@@ -69,11 +69,11 @@ describe("guide chapters and sources", () => {
     assert.deepEqual(
       newestGuideArticles(5).map((article) => article.slug),
       [
-        "drinks-calorie-guide",
-        "alcohol-calorie-guide",
-        "home-dishes-calorie-guide",
-        "why-diet-log-stops",
-        "eating-out-recording",
+        "ai-calorie",
+        "health-planet",
+        "voice-and-bulk-input",
+        "weighing-timing",
+        "ai-advisors",
       ],
     );
     const calorie = GUIDE_ARTICLES.find((article) => article.slug === "calorie-basics");

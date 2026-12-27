@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { setDiaryShareReply } from "@/app/diary/actions";
 import { prepareShare, publishShare, removeShareCard } from "@/app/share/actions";
 import { ShareChatCard } from "@/components/share-chat-card";
 import { DIARY_PRIVACY_NOTICE } from "@/lib/diary-shared";
@@ -28,9 +27,6 @@ export function ShareCardButton({ date }: { date: string }) {
   const [characterId, setCharacterId] = useState<ShareCharacterId | "">("");
   const [name, setName] = useState("");
   const [shareText, setShareText] = useState("");
-  const [includeReply, setIncludeReply] = useState(false);
-  const [replyLocked, setReplyLocked] = useState(false);
-  const [reply, setReply] = useState("");
   const [showStreak, setShowStreak] = useState(true);
   const [showWeight, setShowWeight] = useState(false);
   const [streakDays, setStreakDays] = useState(0);
@@ -59,32 +55,12 @@ export function ShareCardButton({ date }: { date: string }) {
     setCharacterId(prepared.characterId);
     setName(prepared.name);
     setShareText(clipText(prepared.shareText, 80));
-    setIncludeReply(prepared.includeReply && !prepared.replyLocked);
-    setReplyLocked(prepared.replyLocked);
-    setReply(prepared.reply ?? "");
     setShowStreak(prepared.showStreak);
     setShowWeight(prepared.showWeight);
     setStreakDays(prepared.streakDays);
     setWeightLabel(prepared.weightLabel);
     if (prepared.cardId && prepared.pageUrl && prepared.imageUrl) {
       setCard({ id: prepared.cardId, pageUrl: prepared.pageUrl, imageUrl: prepared.imageUrl });
-    }
-  }
-
-  async function changeReply(next: boolean) {
-    if (replyLocked || !reply.trim()) {
-      return;
-    }
-    setIncludeReply(next);
-    const saved = await setDiaryShareReply(date, next);
-    if (!saved.ok) {
-      setIncludeReply((current) => !current);
-      setNotice(saved.error);
-      return;
-    }
-    setIncludeReply(saved.shareReply);
-    if (saved.locked) {
-      setReplyLocked(true);
     }
   }
 
@@ -95,7 +71,7 @@ export function ShareCardButton({ date }: { date: string }) {
     setPublishing(true);
     const published = await publishShare(date, {
       shareText,
-      includeReply: includeReply && !replyLocked,
+      includeReply: false,
       showStreak,
       showWeight,
     });
@@ -113,7 +89,7 @@ export function ShareCardButton({ date }: { date: string }) {
     if (!postEdited) {
       return buildXPost({
         shareText,
-        reply: includeReply && !replyLocked ? reply : "",
+        reply: "",
         advisorName: name,
         url: pageUrl,
       }).text;
@@ -196,10 +172,9 @@ export function ShareCardButton({ date }: { date: string }) {
 
   const shownStreak = visibleStreakDays(showStreak, streakDays);
   const shownWeight = showWeight ? weightLabel : null;
-  const shownReply = includeReply && !replyLocked ? reply : "";
   const built = buildXPost({
     shareText,
-    reply: shownReply,
+    reply: "",
     advisorName: name,
     url: card?.pageUrl ?? "",
   });
@@ -240,7 +215,7 @@ export function ShareCardButton({ date }: { date: string }) {
                       characterId={characterId}
                       name={name}
                       situation={shareText}
-                      reply={shownReply}
+                      reply=""
                       streakDays={shownStreak}
                       weightLabel={shownWeight}
                     />
@@ -287,13 +262,6 @@ export function ShareCardButton({ date }: { date: string }) {
                     <span className="mt-1 block text-right text-xs tabular-nums text-zinc-600">{textLength(shareText)}/80</span>
                   </label>
                   <div className="mt-2 flex flex-col gap-2">
-                    <SwitchRow
-                      label="AIの返事を載せる"
-                      on={includeReply && !replyLocked}
-                      disabled={replyLocked || !reply.trim() || busy}
-                      onChange={changeReply}
-                    />
-                    {replyLocked ? <p className="text-xs leading-5 text-zinc-600">この返事は、シェアに載せられません</p> : null}
                     <SwitchRow label="記録の日数を載せる" on={showStreak} disabled={busy} onChange={setShowStreak} />
                     <SwitchRow label="体重の変化を載せる" on={showWeight} disabled={busy} onChange={setShowWeight} />
                   </div>

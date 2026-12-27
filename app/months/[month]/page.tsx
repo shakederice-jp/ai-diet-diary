@@ -252,9 +252,6 @@ export default async function MonthSummaryPage({ params }: { params: Promise<{ m
                       >
                         <p className="text-sm font-medium text-[#F5821F]">{formatJapaneseDate(entry.date)}</p>
                         <p className="mt-2 text-sm leading-6 break-words">{entry.body}</p>
-                        {entry.aiReply ? (
-                          <p className="mt-2 text-sm leading-6 break-words text-zinc-700">{entry.aiReply}</p>
-                        ) : null}
                       </InstantLink>
                     </li>
                   ))}
