@@ -123,6 +123,8 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
+    // `/((?!...).*)` はルート `/` に当たらない。未ログインのトップ書き換えのため `/` を明示する。
+    "/",
     "/((?!_next/static|_next/image|favicon.ico|manifest.webmanifest|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
   ],
 };

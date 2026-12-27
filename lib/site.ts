@@ -87,7 +87,7 @@ export function pageMetadata(input: {
   return {
     title: input.absoluteTitle ? { absolute: input.title } : input.title,
     description,
-    alternates: { canonical: path },
+    alternates: { canonical: url },
     robots: { index: input.index, follow: true },
     openGraph: {
       title: ogTitle,

@@ -21,8 +21,25 @@ import {
   tokyoToday,
 } from "@/lib/calendar";
 import { logHomeTiming } from "@/lib/home-timing";
+import { pageMetadata, SITE_DESCRIPTION, SITE_TITLE } from "@/lib/site";
 import { getAuthUserId } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
+
+export async function generateMetadata() {
+  const userId = await getAuthUserId();
+  if (!userId) {
+    return pageMetadata({
+      title: SITE_TITLE,
+      description: SITE_DESCRIPTION,
+      path: "/",
+      index: true,
+      absoluteTitle: true,
+    });
+  }
+  return {
+    robots: { index: false, follow: false },
+  };
+}
 
 type HomeSearchParams = Promise<{
   month?: string;
