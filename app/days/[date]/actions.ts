@@ -24,8 +24,14 @@ import {
   fillBulkEstimates,
   normalizeBulkLine,
   readDraftKcal,
+  type DishEstimate,
 } from "@/lib/bulk-meals";
-import { classifyDishCategory, estimateDishKcal, estimateDishesKcal } from "@/lib/claude";
+import {
+  classifyDishCategory,
+  estimateDishKcal,
+  estimateDishesKcal,
+  estimateDishesWithRice,
+} from "@/lib/claude";
 import { getAuthUserId } from "@/lib/supabase/server";
 import {
   addCategory,
@@ -39,7 +45,6 @@ import {
   getMeal,
   insertFavorite,
   insertMeal,
-  insertMeals,
   listFavorites,
   listMeals,
   renameCategory,
@@ -218,17 +223,9 @@ export async function addMeal(
   }
 }
 
-export type BulkEstimateLine = {
-  name: string;
-  mealPeriod: MealPeriod;
-  mealSource: MealSource | null;
-  kcal: number | null;
-  kcalSource: KcalSource;
-};
-
-export type BulkEstimateResult = {
+export type BulkPreviewResult = {
   error: string | null;
-  lines: BulkEstimateLine[];
+  estimates: Array<DishEstimate & { key: string }>;
 };
 
 function readBulkChoice(periodValue: string, sourceValue: string | null) {
@@ -246,127 +243,41 @@ function readBulkChoice(periodValue: string, sourceValue: string | null) {
   return { mealPeriod, mealSource };
 }
 
-export async function estimateBulkMeals(input: {
-  date: string;
-  lines: Array<{ name: string; mealPeriod: string; mealSource: string | null; kcal?: string | null }>;
-}): Promise<BulkEstimateResult> {
-  if (!parseIsoDate(input.date)) {
-    return { error: "日付が不正です。", lines: [] };
-  }
-  const prepared: Array<{
-    name: string;
-    mealPeriod: MealPeriod;
-    mealSource: MealSource | null;
-    manualKcal: number | null;
-  }> = [];
-  for (const line of input.lines) {
-    const name = normalizeBulkLine(line.name);
-    if (!name) {
-      continue;
-    }
-    const choice = readBulkChoice(line.mealPeriod, line.mealSource);
-    if ("error" in choice && choice.error) {
-      return { error: choice.error, lines: [] };
-    }
-    const kcal = readDraftKcal(line.kcal ?? "");
-    if (!kcal.ok) {
-      return { error: "カロリーは0〜10000の整数で入力してください。", lines: [] };
-    }
-    prepared.push({
-      name,
-      mealPeriod: choice.mealPeriod,
-      mealSource: choice.mealSource,
-      manualKcal: kcal.kcal,
-    });
-  }
-  const problem = bulkLineProblem(prepared.map((line) => line.name));
+/** kcal が空の品だけ AI で推定する。ここでは保存しない。 */
+export async function previewBulkEstimates(input: {
+  lines: Array<{ key: string; name: string }>;
+}): Promise<BulkPreviewResult> {
+  const lines = input.lines
+    .map((line) => ({ key: line.key, name: normalizeBulkLine(line.name) }))
+    .filter((line) => line.name.length > 0);
+  const problem = bulkLineProblem(lines.map((line) => line.name));
   if (problem) {
-    return { error: problem, lines: [] };
+    return { error: problem, estimates: [] };
   }
 
   try {
     await ensureUserId();
-    const filled = await fillBulkEstimates(prepared, estimateDishesKcal);
+    const names = lines.map((line) => line.name);
+    let estimates: DishEstimate[];
+    try {
+      estimates = await estimateDishesWithRice(names);
+    } catch {
+      estimates = names.map(() => ({ kcal: null, rice: null }));
+    }
+    // まとめて読めなかった品は、1品ずつ推定し直す。
+    for (let index = 0; index < names.length; index += 1) {
+      if (estimates[index]?.kcal != null) {
+        continue;
+      }
+      const kcal = await estimateDishKcal(names[index]).catch(() => null);
+      estimates[index] = { kcal, rice: null };
+    }
     return {
       error: null,
-      lines: filled.map((line) => ({
-        name: line.name,
-        mealPeriod: line.mealPeriod,
-        mealSource: line.mealSource,
-        kcal: line.kcal,
-        kcalSource: line.kcalSource,
-      })),
+      estimates: lines.map((line, index) => ({ key: line.key, ...estimates[index] })),
     };
   } catch (error) {
-    return { error: failureMessage(error), lines: [] };
-  }
-}
-
-export async function saveBulkMeals(input: {
-  date: string;
-  lines: Array<{
-    name: string;
-    mealPeriod: string;
-    mealSource: string | null;
-    kcal: string;
-    kcalSource: KcalSource;
-  }>;
-}): Promise<MealFormState> {
-  if (!parseIsoDate(input.date)) {
-    return { error: "日付が不正です。", savedAt: null };
-  }
-  const prepared: Array<{
-    name: string;
-    mealPeriod: MealPeriod;
-    mealSource: MealSource | null;
-    kcal: number;
-    kcalSource: KcalSource;
-  }> = [];
-  for (const line of input.lines) {
-    const name = normalizeBulkLine(line.name);
-    if (!name) {
-      continue;
-    }
-    const choice = readBulkChoice(line.mealPeriod, line.mealSource);
-    if ("error" in choice && choice.error) {
-      return { error: choice.error, savedAt: null };
-    }
-    const kcal = parseManualKcal(line.kcal);
-    if (kcal === null) {
-      return { error: "カロリーは0〜10000の整数で入力してください。", savedAt: null };
-    }
-    prepared.push({
-      name,
-      mealPeriod: choice.mealPeriod,
-      mealSource: choice.mealSource,
-      kcal,
-      kcalSource: line.kcalSource === "manual" ? "manual" : "ai",
-    });
-  }
-  const problem = bulkLineProblem(prepared.map((line) => line.name));
-  if (problem) {
-    return { error: problem, savedAt: null };
-  }
-
-  try {
-    const userId = await ensureUserId();
-    await insertMeals(
-      prepared.map((line) => ({
-        userId,
-        date: input.date,
-        name: line.name,
-        kcal: line.kcal,
-        favoriteId: null,
-        mealPeriod: line.mealPeriod,
-        mealSource: line.mealSource,
-        kcalSource: line.kcalSource,
-      })),
-    );
-    await rememberEngagement(userId, input.date);
-    refreshDay(input.date);
-    return { error: null, savedAt: Date.now(), reaction: await reactionFor(userId) };
-  } catch (error) {
-    return { error: failureMessage(error), savedAt: null };
+    return { error: failureMessage(error), estimates: [] };
   }
 }
 
@@ -377,6 +288,7 @@ export type BulkRegisterLineInput = {
   mealSource: string | null;
   kcal?: string | null;
   saveUsual?: boolean;
+  fromEstimate?: boolean;
 };
 
 export type BulkRegisterResult = {
@@ -426,6 +338,7 @@ export async function registerBulkMeals(input: {
     mealSource: MealSource | null;
     manualKcal: number | null;
     saveUsual: boolean;
+    fromEstimate: boolean;
   }> = [];
 
   for (const line of input.lines) {
@@ -459,6 +372,7 @@ export async function registerBulkMeals(input: {
       mealSource: choice.mealSource,
       manualKcal: kcal.kcal,
       saveUsual: line.saveUsual === true,
+      fromEstimate: line.fromEstimate === true,
     });
   }
 

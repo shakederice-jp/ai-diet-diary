@@ -6,6 +6,7 @@ import {
   blankMealRow,
   draftKcalProblem,
   fillBulkEstimates,
+  parseDishEstimates,
   insertRowBelow,
   placeVoiceName,
 } from "./bulk-meals";
@@ -126,5 +127,32 @@ describe("meal draft rows", () => {
   it("stops adding rows at 30 in one meal", () => {
     const rows = Array.from({ length: 30 }, (_, index) => blankMealRow(`k${index}`));
     assert.equal(appendDraftRow(rows, "extra"), rows);
+  });
+});
+
+describe("AI estimate confirmation", () => {
+  it("reads rice sizes only when they are consistent", () => {
+    assert.deepEqual(
+      parseDishEstimates('[{"kcal":700,"large":850,"small":560}, 450, {"kcal":600,"large":500,"small":400}]', 3),
+      [
+        { kcal: 700, rice: { large: 850, regular: 700, small: 560 } },
+        { kcal: 450, rice: null },
+        { kcal: 600, rice: null },
+      ],
+    );
+    assert.deepEqual(parseDishEstimates("わかりません", 1), [{ kcal: null, rice: null }]);
+  });
+
+  it("keeps the AI label when the estimate is accepted", async () => {
+    const lines = await fillBulkEstimates(
+      [
+        { name: "a", manualKcal: 700, fromEstimate: true },
+        { name: "b", manualKcal: 650, fromEstimate: false },
+      ],
+      async () => {
+        throw new Error("should not estimate");
+      },
+    );
+    assert.deepEqual(lines.map((line) => line.kcalSource), ["ai", "manual"]);
   });
 });

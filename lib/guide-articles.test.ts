@@ -32,6 +32,8 @@ const SLUGS = [
 const ADDED_ON = "2026-11-05";
 const CALORIE_ON = "2026-11-06";
 const SCREEN_ON = "2026-12-27";
+const CONFIRM_ON = "2026-12-29";
+const CONFIRM = new Set<string>(["ai-calorie", "voice-and-bulk-input"]);
 const SCREEN = new Set<string>([
   "ai-calorie",
   "weekly-limit",
@@ -119,7 +121,9 @@ describe("guide articles", () => {
       const leadMin =
         article.slug === "recording-diet-vs-ai" || ADDED.has(article.slug) || CALORIE.has(article.slug) ? 1 : 2;
       assert.ok(article.lead.length >= leadMin && article.lead.length <= 3, article.slug);
-      const updatedOn = SCREEN.has(article.slug)
+      const updatedOn = CONFIRM.has(article.slug)
+        ? CONFIRM_ON
+        : SCREEN.has(article.slug)
         ? SCREEN_ON
         : CALORIE.has(article.slug)
           ? CALORIE_ON

@@ -3,8 +3,12 @@
 import { formatKcal, formatKcalAmount } from "@/lib/calendar";
 import { buildMealPeriodChart, type MealChartMeal } from "@/lib/meal-period-chart";
 
-const ORANGE = "#F27A1A";
-const RED = "#DC2626";
+const ZONE_COLORS = {
+  light: "#FCCB96",
+  orange: "#F27A1A",
+  red: "#DC2626",
+  purple: "#7C3AED",
+} as const;
 const kcalFigure = "font-mono tabular-nums slashed-zero";
 const labelGutter = "w-12 shrink-0";
 
@@ -67,6 +71,12 @@ export function DailyCalorieBand({
           >
             500kcal
           </span>
+          <span
+            className={`absolute right-0 text-[10px] leading-none text-[#7C3AED] ${kcalFigure}`}
+            style={{ top: `${chart.overRatio * 100}%`, transform: "translateY(-50%)" }}
+          >
+            1000kcal
+          </span>
         </div>
         <div className="relative min-w-0 flex-1">
           <div className="grid h-full grid-cols-4 gap-1.5 sm:gap-3">
@@ -76,12 +86,13 @@ export function DailyCalorieBand({
                   className="absolute inset-x-1 top-0 flex flex-col"
                   style={{ height: `${bar.heightRatio * 100}%` }}
                 >
-                  {bar.orangeKcal > 0 ? (
-                    <div className="min-h-0 w-full" style={{ flexGrow: bar.orangeKcal, backgroundColor: ORANGE }} />
-                  ) : null}
-                  {bar.redKcal > 0 ? (
-                    <div className="min-h-0 w-full" style={{ flexGrow: bar.redKcal, backgroundColor: RED }} />
-                  ) : null}
+                  {bar.segments.map((segment) => (
+                    <div
+                      key={segment.zone}
+                      className="min-h-0 w-full"
+                      style={{ flexGrow: segment.kcal, backgroundColor: ZONE_COLORS[segment.zone] }}
+                    />
+                  ))}
                 </div>
               </div>
             ))}
@@ -93,6 +104,10 @@ export function DailyCalorieBand({
           <div
             className="pointer-events-none absolute inset-x-0 border-t border-dotted border-[#8A5A2B]"
             style={{ top: `${chart.guideRatio * 100}%` }}
+          />
+          <div
+            className="pointer-events-none absolute inset-x-0 border-t border-dashed border-[#7C3AED]"
+            style={{ top: `${chart.overRatio * 100}%` }}
           />
         </div>
         <div className={`relative ${labelGutter}`}>

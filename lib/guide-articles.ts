@@ -133,7 +133,7 @@ export const GUIDE_ARTICLES: readonly GuideArticle[] = [
     slug: "ai-calorie",
     title: "AIによるカロリー推定の仕組みと限界",
     description: `${APP_NAME}のカロリー推定は、食事名から一般的な量を想定した目安です。誤差が出る理由と、手入力で直す使い方を説明します。`,
-    updatedOn: "2026-12-27",
+    updatedOn: "2026-12-29",
     chapter: "using-memolever",
     order: 2,
     keywords: ["カロリー", "AI推定", "誤差", "手入力", "目安", "成分表"],
@@ -155,7 +155,7 @@ export const GUIDE_ARTICLES: readonly GuideArticle[] = [
       {
         type: "p",
         cites: [2],
-        text: "カロリーの欄を空にして記録すると、料理名が推定に使われます。日付のページで「登録」を押したときも、空欄の品は同じです。推定された記録には「AI推定」と出ます。数字が違うときは「修正する」で直せます。メールアドレスは、この推定には送っていません。",
+        text: "カロリーの欄を空にして記録すると、料理名が推定に使われます。日付のページで「登録」を押すと、空欄の品は確認画面に推定値が出ます。違うときはその場で書き換えてから登録します。推定のまま登録した記録には「AI推定」と出ます。登録後は「修正する」で直せます。メールアドレスは、この推定には送っていません。",
       },
       {
         type: "p",
@@ -420,7 +420,7 @@ export const GUIDE_ARTICLES: readonly GuideArticle[] = [
     slug: "voice-and-bulk-input",
     title: "音声入力とまとめて入力｜1日の終わりに食事を記録する方法",
     description: `${APP_NAME}では、食事名を音声で入れたり、複数行をまとめて入力して登録したりできます。1日の終わりに記録するときの手順です。`,
-    updatedOn: "2026-12-27",
+    updatedOn: "2026-12-29",
     chapter: "using-memolever",
     order: 4,
     keywords: ["音声入力", "まとめて入力", "マイク", "登録"],
@@ -457,8 +457,8 @@ export const GUIDE_ARTICLES: readonly GuideArticle[] = [
       {
         type: "ul",
         items: [
-          "「登録」を1回押すと、確認なしで保存されます。",
-          "kcalを空にした品は、登録時にAIが推定します。",
+          "「登録」を押します。全部の品にカロリーを入れていれば、そのまま保存されます。",
+          "kcalを空にした品があると、AIが推定して確認画面を出します。ご飯ものは大盛り・ふつう・小盛りを選べます。",
           "kcalを入れた品は、その整数が手入力として残ります。0から10000までです。",
           "推定の数字が違うときは、各品の「修正する」で直せます。削除もできます。",
         ],

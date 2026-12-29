@@ -1,7 +1,13 @@
 "use client";
 
 import { useEffect, useRef, useState, useSyncExternalStore, type ClipboardEvent, type KeyboardEvent } from "react";
-import { registerBulkMeals, type MealFormState } from "@/app/days/[date]/actions";
+import {
+  previewBulkEstimates,
+  registerBulkMeals,
+  type BulkRegisterLineInput,
+  type MealFormState,
+} from "@/app/days/[date]/actions";
+import { KcalConfirmDialog, type ConfirmItem } from "@/components/kcal-confirm-dialog";
 import { DailyCalorieBand } from "@/components/daily-calorie-band";
 import { ExclusiveChecks } from "@/components/exclusive-checks";
 import { FavoriteQuickPicks } from "@/components/favorite-quick-picks";
@@ -159,13 +165,18 @@ export function MealEntryForm({
     夕食: "内食",
   });
   const [revealed, setRevealed] = useState<MealPeriod[]>([]);
-  const [phase, setPhase] = useState<"edit" | "saving">("edit");
+  const [phase, setPhase] = useState<"edit" | "estimating" | "saving">("edit");
+  const [confirm, setConfirm] = useState<{ items: ConfirmItem[]; otherCount: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [micError, setMicError] = useState<string | null>(null);
   const [listening, setListening] = useState<MealPeriod | null>(null);
   const [reaction, setReaction] = useState<MealFormState["reaction"]>(null);
   const [notice, setNotice] = useState(false);
   const busy = useRef(false);
+  const chartRef = useRef<HTMLDivElement | null>(null);
+  const pendingLines = useRef<BulkRegisterLineInput[]>([]);
+  const pendingErrors = useRef<Record<string, string>>({});
+  const [scrollRequest, setScrollRequest] = useState(0);
   const recognition = useRef<SpeechRec | null>(null);
   const lineKey = useRef(0);
 
@@ -200,6 +211,14 @@ export function MealEntryForm({
   useEffect(() => {
     setFavoriteUsage(usage);
   }, [usage]);
+
+  // 登録できたら、棒グラフの位置へ移動する。
+  useEffect(() => {
+    if (scrollRequest === 0) {
+      return;
+    }
+    chartRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [scrollRequest]);
 
   function nextRowKey() {
     lineKey.current += 1;
@@ -451,11 +470,65 @@ export function MealEntryForm({
       setError(problem);
       return;
     }
-    busy.current = true;
     stopListening();
     setError(null);
     setReaction(null);
     setNotice(false);
+    const unknown = lines.filter((line) => line.kcal === "");
+    if (unknown.length === 0) {
+      await save(lines, errors);
+      return;
+    }
+
+    // kcal が空の品があるときだけ、推定して確認画面を出す。
+    busy.current = true;
+    setPhase("estimating");
+    try {
+      const result = await previewBulkEstimates({
+        lines: unknown.map((line) => ({ key: line.key, name: line.name })),
+      });
+      if (result.error) {
+        setError(result.error);
+        return;
+      }
+      pendingLines.current = lines;
+      pendingErrors.current = errors;
+      setConfirm({
+        otherCount: lines.length - unknown.length,
+        items: unknown.map((line) => {
+          const estimate = result.estimates.find((item) => item.key === line.key);
+          return {
+            key: line.key,
+            name: line.name,
+            mealPeriod: line.mealPeriod,
+            estimate: estimate?.kcal ?? null,
+            rice: estimate?.rice ?? null,
+          };
+        }),
+      });
+    } catch {
+      setError("通信に失敗しました。入力内容はそのままです。もう一度お試しください。");
+    } finally {
+      setPhase("edit");
+      busy.current = false;
+    }
+  }
+
+  async function confirmSave(values: Record<string, { kcal: string; fromEstimate: boolean }>) {
+    const lines = pendingLines.current.map((line) => {
+      const value = values[line.key];
+      return value ? { ...line, kcal: value.kcal, fromEstimate: value.fromEstimate } : line;
+    });
+    setConfirm(null);
+    await save(lines, pendingErrors.current);
+  }
+
+  async function save(lines: BulkRegisterLineInput[], errors: Record<string, string>) {
+    if (busy.current) {
+      return;
+    }
+    busy.current = true;
+    setError(null);
     setPhase("saving");
     try {
       const result = await registerBulkMeals({ date, lines });
@@ -474,7 +547,8 @@ export function MealEntryForm({
         }
         return next;
       });
-      setRowErrors({ ...errors, ...result.lineErrors });
+      const remainingErrors = { ...errors, ...result.lineErrors };
+      setRowErrors(remainingErrors);
       if (result.savedKeys.length > 0) {
         if (result.meals) {
           setRecorded(result.meals);
@@ -503,6 +577,10 @@ export function MealEntryForm({
         });
         setReaction(result.reaction ?? null);
         setNotice(true);
+        // 登録できなかった品があるときは、その場にとどまってエラーを見せる。
+        if (Object.keys(remainingErrors).length === 0) {
+          setScrollRequest((current) => current + 1);
+        }
       }
       setPhase("edit");
     } catch {
@@ -515,7 +593,14 @@ export function MealEntryForm({
 
   return (
     <div className="mt-6 min-w-0">
-      <DailyCalorieBand meals={recorded} dailyLimit={dailyLimit} />
+      <div ref={chartRef} className="scroll-mt-4">
+        <DailyCalorieBand meals={recorded} dailyLimit={dailyLimit} />
+        {notice ? (
+          <p className="mt-3 text-sm font-medium text-[#F27A1A]" role="status">
+            登録しました
+          </p>
+        ) : null}
+      </div>
       <p className="mt-3 text-xs leading-5 text-zinc-500">
         カロリーが分かるときは、kcalの欄に入れると、AIの推定を使わずにその数字を登録します
       </p>
@@ -573,7 +658,7 @@ export function MealEntryForm({
             speechOk={speechOk === true}
             listening={listening === period}
             onMic={() => toggleListening(period)}
-            disabled={phase === "saving"}
+            disabled={phase !== "edit"}
           />
         ))}
       </div>
@@ -584,7 +669,7 @@ export function MealEntryForm({
               key={period}
               type="button"
               className="inline-flex min-h-11 items-center self-start text-sm text-[#F27A1A] underline decoration-[#F27A1A]/40 underline-offset-4"
-              disabled={phase === "saving"}
+              disabled={phase !== "edit"}
               onClick={() => setRevealed((current) => (current.includes(period) ? current : [...current, period]))}
             >
               {period}も入力する
@@ -595,15 +680,18 @@ export function MealEntryForm({
       <button
         type="button"
         className={`${primaryButton} mt-6`}
-        disabled={phase === "saving"}
+        disabled={phase !== "edit"}
         onClick={register}
       >
-        {phase === "saving" ? "登録しています…" : "登録"}
+        {phase === "estimating" ? "カロリーを計算しています…" : phase === "saving" ? "登録しています…" : "登録"}
       </button>
-      {notice ? (
-        <p className="mt-3 text-sm text-zinc-700" role="status">
-          登録しました
-        </p>
+      {confirm ? (
+        <KcalConfirmDialog
+          items={confirm.items}
+          otherCount={confirm.otherCount}
+          onCancel={() => setConfirm(null)}
+          onConfirm={confirmSave}
+        />
       ) : null}
       {error ? (
         <p className="mt-3 text-sm text-red-700" role="alert">

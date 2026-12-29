@@ -6,7 +6,12 @@ import {
   type WeekStart,
 } from "@/lib/calendar";
 import { dailyCalorieGoalFromWeekly } from "@/lib/goals";
-import { periodCalorieScale, periodWeightScale, type MonthTrendScale } from "@/lib/month-trend";
+import {
+  periodCalorieScale,
+  periodWeightScale,
+  weekCalorieScale,
+  type MonthTrendScale,
+} from "@/lib/month-trend";
 
 export const WEEK_SPAN_COUNT = 28;
 export const MONTH_SPAN_COUNT = 12;
@@ -207,7 +212,7 @@ export function buildWeekSpan(input: {
     ),
     points,
     weight: input.weightScale ? input.weightScale : periodWeightScale(weightValues),
-    calories: periodCalorieScale(limit, kcalValues),
+    calories: weekCalorieScale(limit, kcalValues),
     limitLabel: limit == null ? null : "上限",
   };
 }

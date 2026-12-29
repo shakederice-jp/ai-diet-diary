@@ -15,6 +15,8 @@ export type DraftMealRow = {
 export type BulkKcalLine = {
   name: string;
   manualKcal: number | null;
+  /** 確認画面で、AIの推定値のまま登録する行。 */
+  fromEstimate?: boolean;
 };
 
 export function normalizeBulkLine(line: string) {
@@ -169,7 +171,8 @@ export async function fillBulkEstimates<T extends BulkKcalLine>(
   let cursor = 0;
   return lines.map((line) => {
     if (line.manualKcal !== null) {
-      return { ...line, kcal: line.manualKcal, kcalSource: "manual" as const };
+      const kcalSource: "manual" | "ai" = line.fromEstimate ? "ai" : "manual";
+      return { ...line, kcal: line.manualKcal, kcalSource };
     }
     const kcal = estimates[cursor] ?? null;
     cursor += 1;
@@ -189,4 +192,56 @@ export function speechInputAvailable(input: {
     return false;
   }
   return true;
+}
+
+export type RiceSize = "large" | "regular" | "small";
+
+export const RICE_SIZES: ReadonlyArray<{ id: RiceSize; label: string }> = [
+  { id: "large", label: "大盛り" },
+  { id: "regular", label: "ふつう" },
+  { id: "small", label: "小盛り" },
+];
+
+export type DishEstimate = {
+  kcal: number | null;
+  /** ご飯の量を選べる料理だけ入る。 */
+  rice: Record<RiceSize, number> | null;
+};
+
+function estimatedKcal(value: unknown) {
+  const kcal = typeof value === "number" ? value : typeof value === "string" ? Number(value) : Number.NaN;
+  return Number.isInteger(kcal) && kcal >= 1 && kcal <= 9999 ? kcal : null;
+}
+
+export function parseDishEstimates(text: string, count: number): DishEstimate[] {
+  const none = (): DishEstimate[] => Array.from({ length: count }, () => ({ kcal: null, rice: null }));
+  const start = text.indexOf("[");
+  const end = text.lastIndexOf("]");
+  if (start < 0 || end <= start) {
+    return none();
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text.slice(start, end + 1));
+  } catch {
+    return none();
+  }
+  if (!Array.isArray(parsed)) {
+    return none();
+  }
+  return Array.from({ length: count }, (_, index) => {
+    const value: unknown = parsed[index];
+    if (!value || typeof value !== "object") {
+      return { kcal: estimatedKcal(value), rice: null };
+    }
+    const item = value as { kcal?: unknown; large?: unknown; small?: unknown };
+    const kcal = estimatedKcal(item.kcal);
+    const large = estimatedKcal(item.large);
+    const small = estimatedKcal(item.small);
+    const rice =
+      kcal !== null && large !== null && small !== null && large > kcal && small < kcal
+        ? { large, regular: kcal, small }
+        : null;
+    return { kcal, rice };
+  });
 }

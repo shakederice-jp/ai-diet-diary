@@ -1,3 +1,4 @@
+import { parseDishEstimates } from "@/lib/bulk-meals";
 import { getAnthropicApiKey } from "@/lib/env";
 
 const CLAUDE_MESSAGES_URL = "https://api.anthropic.com/v1/messages";
@@ -122,6 +123,24 @@ export async function estimateDishesKcal(dishNames: string[]) {
     Math.min(1024, 80 + dishNames.length * 16),
   );
   return parseEstimatedKcalList(text, dishNames.length);
+}
+
+/** 確認画面用。ご飯の量を選べる料理は、大盛り・小盛りの数値も返す。 */
+export async function estimateDishesWithRice(dishNames: string[]) {
+  if (dishNames.length === 0) {
+    return [];
+  }
+  const numbered = dishNames.map((name, index) => `${index + 1}. ${name}`).join("\n");
+  const text = await askClaude(
+    `次の料理について、一般的な日本の1人前のカロリーをkcalの整数で推定してください。出力はJSONの配列だけにしてください。入力と同じ個数、同じ順番にしてください。説明は付けないでください。
+各要素の形は次のどちらかです。
+・ご飯（白米など）が付く定食、丼、カレー、チャーハン、ご飯そのものなど、ご飯の量を選べる料理: {"kcal":ご飯ふつう盛りの値,"large":ご飯大盛りの値,"small":ご飯小盛りの値}
+・それ以外の料理、または料理名にご飯の量（大盛り、小盛り、〇gなど）がすでに書かれている場合: 数値だけ
+料理:
+${numbered}`,
+    Math.min(2048, 120 + dishNames.length * 48),
+  );
+  return parseDishEstimates(text, dishNames.length);
 }
 
 export async function generateAdvisorComment(prompt: string, maxTokens = 400) {

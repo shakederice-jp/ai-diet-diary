@@ -1,6 +1,8 @@
 import type { MealPeriod } from "@/lib/meal-slot";
 
-export const MEAL_CHART_BASE_MAX = 1000;
+/** 1000kcal を超えた分（紫）が見えるように、余白を持たせる。 */
+export const MEAL_CHART_BASE_MAX = 1200;
+export const MEAL_CHART_OVER_KCAL = 1000;
 export const MEAL_CHART_MARK_KCAL = 500;
 export const MEAL_CHART_GUIDE_KCAL = 800;
 
@@ -16,16 +18,16 @@ export type MealChartMeal = {
   mealPeriod: MealPeriod;
 };
 
+export type MealChartZone = "light" | "orange" | "red" | "purple";
+
+export type MealChartSegment = { zone: MealChartZone; kcal: number };
+
 export type MealChartBar = {
   period: MealPeriod;
   label: string;
   kcal: number;
-  orangeKcal: number;
-  redKcal: number;
-  orangeRatio: number;
-  redRatio: number;
+  segments: MealChartSegment[];
   heightRatio: number;
-  overMark: boolean;
 };
 
 export type MealPeriodChart = {
@@ -34,6 +36,7 @@ export type MealPeriodChart = {
   scaleMax: number;
   markRatio: number;
   guideRatio: number;
+  overRatio: number;
 };
 
 export function mealPeriodTotals(meals: readonly MealChartMeal[]) {
@@ -57,20 +60,21 @@ export function mealChartScaleMax(peakKcal: number) {
   return peak > MEAL_CHART_BASE_MAX ? peak : MEAL_CHART_BASE_MAX;
 }
 
+const ZONES: ReadonlyArray<{ zone: MealChartZone; from: number; to: number }> = [
+  { zone: "light", from: 0, to: MEAL_CHART_MARK_KCAL },
+  { zone: "orange", from: MEAL_CHART_MARK_KCAL, to: MEAL_CHART_GUIDE_KCAL },
+  { zone: "red", from: MEAL_CHART_GUIDE_KCAL, to: MEAL_CHART_OVER_KCAL },
+  { zone: "purple", from: MEAL_CHART_OVER_KCAL, to: Number.POSITIVE_INFINITY },
+];
+
 export function mealChartBar(kcal: number, scaleMax: number): Omit<MealChartBar, "period" | "label"> {
   const safe = Number.isFinite(kcal) && kcal > 0 ? kcal : 0;
   const max = scaleMax > 0 ? scaleMax : MEAL_CHART_BASE_MAX;
-  const orangeKcal = Math.min(safe, MEAL_CHART_MARK_KCAL);
-  const redKcal = Math.max(safe - MEAL_CHART_MARK_KCAL, 0);
-  return {
-    kcal: safe,
-    orangeKcal,
-    redKcal,
-    orangeRatio: orangeKcal / max,
-    redRatio: redKcal / max,
-    heightRatio: safe / max,
-    overMark: redKcal > 0,
-  };
+  const segments = ZONES.map(({ zone, from, to }) => ({
+    zone,
+    kcal: Math.max(Math.min(safe, to) - from, 0),
+  })).filter((segment) => segment.kcal > 0);
+  return { kcal: safe, segments, heightRatio: safe / max };
 }
 
 export function buildMealPeriodChart(meals: readonly MealChartMeal[]): MealPeriodChart {
@@ -88,5 +92,6 @@ export function buildMealPeriodChart(meals: readonly MealChartMeal[]): MealPerio
     scaleMax,
     markRatio: MEAL_CHART_MARK_KCAL / scaleMax,
     guideRatio: MEAL_CHART_GUIDE_KCAL / scaleMax,
+    overRatio: MEAL_CHART_OVER_KCAL / scaleMax,
   };
 }

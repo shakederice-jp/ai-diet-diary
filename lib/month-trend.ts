@@ -204,6 +204,20 @@ export function periodWeightScale(values: number[]): MonthTrendScale | null {
   return { ...integerWeightScale(Math.min(...finite), Math.max(...finite)), goal: null };
 }
 
+export const WEEK_KCAL_MAX = 15000;
+
+/** 週別の合計カロリーは上限 15,000kcal で固定。超える週や上限があるときだけ広げる。 */
+export function weekCalorieScale(limit: number | null, values: number[]): MonthTrendScale | null {
+  const finite = values.filter((value) => Number.isFinite(value) && value >= 0);
+  const goal = limit != null && limit > 0 ? limit : null;
+  if (finite.length === 0 && goal == null) {
+    return null;
+  }
+  const peak = Math.max(0, goal ?? 0, ...finite);
+  const max = peak > WEEK_KCAL_MAX ? Math.ceil(peak / 5000) * 5000 : WEEK_KCAL_MAX;
+  return { min: 0, max, ticks: [0, max / 2, max], goal };
+}
+
 export function periodCalorieScale(limit: number | null, values: number[]): MonthTrendScale | null {
   return calorieScale(limit, values);
 }

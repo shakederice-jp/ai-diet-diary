@@ -1,3 +1,4 @@
+import { weekCalorieScale } from "./month-trend";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { buildMonthCalendar, weekBounds } from "./calendar";
@@ -215,5 +216,14 @@ describe("period scales", () => {
     assert.equal(week.calories?.ticks.length, 3);
     assert.equal(month.calories?.ticks.length, 3);
     assert.notDeepEqual(week.calories?.ticks, month.calories?.ticks);
+  });
+});
+
+describe("weekly calorie axis", () => {
+  it("is fixed at 15,000kcal and widens only when exceeded", () => {
+    assert.deepEqual(weekCalorieScale(10577, [11000, 12500])?.ticks, [0, 7500, 15000]);
+    assert.equal(weekCalorieScale(null, [15000])?.max, 15000);
+    assert.equal(weekCalorieScale(null, [16200])?.max, 20000);
+    assert.equal(weekCalorieScale(null, []), null);
   });
 });
