@@ -12,7 +12,13 @@ const howtoLinkClass =
 export function SiteFooter({ className = "" }: { className?: string }) {
   return (
     <div className={className}>
-      <p className="text-sm text-zinc-700">運営：{OPERATOR_NAME}</p>
+      <p className="text-sm text-zinc-700">
+        運営：
+        {/* 2026/12/30: 運営者ページ(finance-tower.com)へ。各サービスの全体像はそこから辿れる */}
+        <a href="https://finance-tower.com/operator" className="underline decoration-[#C4B39A] underline-offset-4 hover:text-[#F5821F]">
+          {OPERATOR_NAME}
+        </a>
+      </p>
       <nav aria-label="法務" className="mt-2 flex flex-col">
         <InstantLink href={MEMOLEVER_GUIDE.href} className={howtoLinkClass}>
           {MEMOLEVER_GUIDE.label}
