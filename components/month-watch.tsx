@@ -8,7 +8,7 @@ const BASE_MAX = 17;
 const ZONES = [
   { from: 0, to: 5, color: "#F27A1A" },
   { from: 5, to: 10, color: "#DC2626" },
-  { from: 10, to: Number.POSITIVE_INFINITY, color: "#7C3AED" },
+  { from: 10, to: Number.POSITIVE_INFINITY, color: "#B40068" },
 ] as const;
 
 /** 回数を横向きの棒で見せる。 */
