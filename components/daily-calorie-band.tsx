@@ -7,7 +7,7 @@ const ZONE_COLORS = {
   light: "#FCCB96",
   orange: "#F27A1A",
   red: "#DC2626",
-  purple: "#7C3AED",
+  purple: "#B40068",
 } as const;
 const kcalFigure = "font-mono tabular-nums slashed-zero";
 const labelGutter = "w-12 shrink-0";
@@ -72,7 +72,7 @@ export function DailyCalorieBand({
             500kcal
           </span>
           <span
-            className={`absolute right-0 text-[10px] leading-none text-[#7C3AED] ${kcalFigure}`}
+            className={`absolute right-0 text-[10px] leading-none text-[#B40068] ${kcalFigure}`}
             style={{ top: `${chart.overRatio * 100}%`, transform: "translateY(-50%)" }}
           >
             1000kcal
@@ -106,7 +106,7 @@ export function DailyCalorieBand({
             style={{ top: `${chart.guideRatio * 100}%` }}
           />
           <div
-            className="pointer-events-none absolute inset-x-0 border-t border-dashed border-[#7C3AED]"
+            className="pointer-events-none absolute inset-x-0 border-t border-dashed border-[#B40068]"
             style={{ top: `${chart.overRatio * 100}%` }}
           />
         </div>
