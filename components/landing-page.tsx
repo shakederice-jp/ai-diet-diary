@@ -13,38 +13,42 @@ import {
   publicContactEmail,
 } from "@/lib/site";
 
-const CATCH = "満腹感を得て無理なく続くダイエット法。";
-const SUBLINE = "AIがカロリーと体重を管理する、新時代の無料食事記録アプリ";
-const INTRO = `${APP_NAME}（${APP_SUBTITLE}）は、食事名を入力するとAIがカロリーを推定し、5人のAIアドバイザーが毎日コメントをくれる、無料のダイエット記録アプリです。`;
+const CATCH = ["食べたものをメモして", "自分のペースで続ける。"] as const;
+const SUBLINE = "AIの推定でカロリーを残せる無料の食事記録アプリ";
+const INTRO = `${APP_NAME}（${APP_SUBTITLE}）は食事名を入れるとAIがカロリーを推定する無料のダイエット記録アプリです。選んだAIアドバイザーがその日の記録にコメントします。`;
 
 const FEATURES = [
   {
-    title: "食事名から、カロリーを推定",
-    body: "食事名を入力するだけで、AIがカロリーを推定します。自分で数字を入れることもできます。",
+    title: "食事名からカロリーを推定",
+    body: "食事名を入れるとAIがカロリーを推定します。推定の数字は確認画面で直してから登録できます。自分で数字を入れることもできます。",
+  },
+  {
+    title: "朝昼晩の各カロリー",
+    body: "朝食・昼食・夕食・おやつのカロリーを色分けした棒グラフで見られます。",
   },
   {
     title: "タニタのHealth Planetと連携",
-    body: "Health Planetと連携して、体重を自動で取り込めます。",
+    body: "Health Planetと連携すると体重を自動で取り込めます。",
   },
   {
     title: "カレンダーとグラフ",
-    body: "カレンダーとグラフで、体重とカロリーの変化がひと目でわかります。",
+    body: "カレンダーと日別・週別・月別のグラフで体重とカロリーの変化を確認できます。",
   },
   {
     title: "5人のAIアドバイザー",
-    body: "ツンデレ猫、10年後のあなた、推し活系(あなたの一番のファン)、昔気質の武士、関西のおかんから、好きな人を選べます。どのキャラクターも、最後はあたたかい一言で締めます。",
+    body: "ツンデレ猫・10年後のあなた・あなたの一番のファン・昔気質の武士・関西のおかんから1人を選べます。その日のページを開くと記録にコメントします。最後はあたたかい一言で締めます。",
   },
   {
     title: "季節に合った自炊メニュー",
-    body: "毎日の記録から、AIが季節に合った自炊メニューを提案します。カロリーが低めで、満腹感の得やすい料理です。",
+    body: "マイページから頼むと直近の食事記録をもとにAIが自炊メニューを提案します。季節に合うカロリー控えめで食べごたえを意識した料理です。",
   },
   {
     title: "1週間単位のカロリーの目安",
-    body: "カロリーの目安は、1日単位ではなく、1週間単位で調整できるので、無理なく続けられます。",
+    body: "1日の上限の7倍が1週間の目安です。月のまとめで週の合計を振り返れます。",
   },
   {
     title: "連続記録のおやすみ",
-    body: "1日だけ記録を休んでも、連続記録を守れるおやすみ機能があります。",
+    body: "記録できない日があっても月2回までのおやすみで連続記録を守れることがあります。",
   },
 ] as const;
 
@@ -59,7 +63,13 @@ export function LandingPage() {
       <JsonLd data={landingGraph({ description: INTRO, faqs: LANDING_FAQS })} />
       <main className="w-full min-w-0 max-w-2xl break-words rounded-3xl bg-[#F3EBDD] p-6 shadow-sm sm:p-8">
         <AppBrand heading size="hero" />
-        <p className="mt-4 text-lg font-medium leading-7 text-balance text-zinc-800">{CATCH}</p>
+        <p className="mt-4 text-lg font-medium leading-7 text-balance text-zinc-800">
+          {CATCH.map((part) => (
+            <span key={part} className="inline-block">
+              {part}
+            </span>
+          ))}
+        </p>
         <p className="mt-2 text-sm leading-6 text-zinc-600">{SUBLINE}</p>
         <p className="mt-6 text-base leading-7 text-zinc-800">
           {INTRO}

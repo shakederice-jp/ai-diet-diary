@@ -137,12 +137,17 @@ export async function HomeCalendar({
         weeklyGoal={weeklyGoalFromStored(goal)}
         today={today}
       />
-      <InstantLink
-        href={`/months/${formatMonthParam(year, month)}`}
-        className="inline-flex min-h-11 items-center text-sm text-[#F5821F]"
-      >
-        この月のまとめを見る →
-      </InstantLink>
+      <div className="flex flex-col items-start">
+        <InstantLink href="/input-guide" className="inline-flex min-h-11 items-center text-sm text-[#F5821F]">
+          入力の仕方はこちら →
+        </InstantLink>
+        <InstantLink
+          href={`/months/${formatMonthParam(year, month)}`}
+          className="inline-flex min-h-11 items-center text-sm text-[#F5821F]"
+        >
+          この月のまとめを見る →
+        </InstantLink>
+      </div>
     </div>
   );
 }

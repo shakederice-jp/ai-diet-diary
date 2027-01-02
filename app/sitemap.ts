@@ -12,6 +12,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
   return [
     { url: SITE_URL },
     { url: `${SITE_URL}/howto` },
+    { url: `${SITE_URL}/input-guide` },
     { url: `${SITE_URL}/eating-out`, lastModified: guideUpdatedDate("/eating-out") },
     { url: `${SITE_URL}/sweets`, lastModified: guideUpdatedDate("/sweets") },
     { url: `${SITE_URL}/staples`, lastModified: guideUpdatedDate("/staples") },
