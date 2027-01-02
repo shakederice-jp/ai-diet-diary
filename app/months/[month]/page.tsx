@@ -5,6 +5,7 @@ import { MonthTrendChart } from "@/components/month-trend-chart";
 import { MonthWatch } from "@/components/month-watch";
 import { SiteFooter } from "@/components/site-footer";
 import { navQuiet } from "@/components/nav-styles";
+import { withBase } from "@/lib/base-path";
 import { getMealCalorieRecords } from "@/lib/calories";
 import {
   WEEK_START_COOKIE,
@@ -269,13 +270,13 @@ export default async function MonthSummaryPage({ params }: { params: Promise<{ m
 
         <div className="mt-6 flex flex-col gap-3">
           <a
-            href={`/months/${parsed.key}/csv?kind=daily`}
+            href={withBase(`/months/${parsed.key}/csv?kind=daily`)}
             className="inline-flex min-h-11 items-center justify-center rounded-full bg-[#F5821F] px-4 text-sm font-medium text-white"
           >
             日ごとの集計
           </a>
           <a
-            href={`/months/${parsed.key}/csv?kind=meals`}
+            href={withBase(`/months/${parsed.key}/csv?kind=meals`)}
             className="inline-flex min-h-11 items-center justify-center rounded-full border border-[#F5821F] px-4 text-sm font-medium text-[#F5821F]"
           >
             食事の明細
