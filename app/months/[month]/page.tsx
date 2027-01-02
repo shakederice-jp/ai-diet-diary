@@ -2,6 +2,7 @@ import { cookies } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { InstantLink } from "@/components/instant-link";
 import { MonthTrendChart } from "@/components/month-trend-chart";
+import { MonthWatch } from "@/components/month-watch";
 import { SiteFooter } from "@/components/site-footer";
 import { navQuiet } from "@/components/nav-styles";
 import { getMealCalorieRecords } from "@/lib/calories";
@@ -21,6 +22,8 @@ import { listDiaryInMonth } from "@/lib/diary";
 import { getWeeklyCalorieGoal } from "@/lib/goals";
 import { weeksAgainstLimit, weightMonthStats } from "@/lib/month-summary";
 import { buildMonthTrend } from "@/lib/month-trend";
+import { monthWatchItems } from "@/lib/month-watch";
+import { listMealDetailsBetween } from "@/lib/meals";
 import { canViewMonth, getHistoryLimit } from "@/lib/plan";
 import { pageMetadata } from "@/lib/site";
 import { getAuthUserId } from "@/lib/supabase/server";
@@ -92,13 +95,14 @@ export default async function MonthSummaryPage({ params }: { params: Promise<{ m
   const lastDay = new Date(Date.UTC(parsed.year, parsed.month, 0)).getUTCDate();
   const end = `${parsed.key}-${String(lastDay).padStart(2, "0")}`;
 
-  const [records, weights, diaries, weeklyLimit, goal, axis] = await Promise.all([
+  const [records, weights, diaries, weeklyLimit, goal, axis, meals] = await Promise.all([
     getMealCalorieRecords(userId, parsed.year, parsed.month).catch(() => []),
     listWeightsInMonth(userId, parsed.year, parsed.month).catch(() => []),
     listDiaryInMonth(userId, start, end).catch(() => []),
     getWeeklyCalorieGoal(userId),
     getCalorieGoal(userId).catch(() => null),
     getWeightAxis(userId).catch(() => null),
+    listMealDetailsBetween(userId, start, end).catch(() => null),
   ]);
 
   const calendar = buildMonthCalendar({
@@ -205,6 +209,8 @@ export default async function MonthSummaryPage({ params }: { params: Promise<{ m
                 </div>
               ) : null}
             </section>
+
+            {meals ? <MonthWatch title={currentMonth ? "今月の気をつけポイント" : "この月の気をつけポイント"} items={monthWatchItems(meals)} /> : null}
 
             <section className="mt-4 rounded-2xl bg-[#E7DCC8] p-4">
               <h2 className="text-sm font-medium text-zinc-950">体重</h2>
