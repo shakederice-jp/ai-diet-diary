@@ -29,7 +29,7 @@ const PATTERNS = [
 type Step = { text: string; note?: string };
 type Section = { heading: string; steps?: readonly Step[]; notes?: readonly string[] };
 
-/** 順番のある操作は steps（丸数字）、注意点は note / notes（＊）に書く。 */
+/** 順番のある操作は steps（オレンジの丸に白抜き数字）、注意点は note / notes（＊）に書く。 */
 const SECTIONS: readonly Section[] = [
   {
     heading: "入力の手順",
@@ -73,8 +73,6 @@ const SECTIONS: readonly Section[] = [
   },
 ];
 
-const STEP_MARKS = ["①", "②", "③", "④", "⑤", "⑥", "⑦", "⑧", "⑨"] as const;
-
 function Note({ text }: { text: string }) {
   return (
     <p className="flex gap-1 text-sm leading-6 text-zinc-600">
@@ -117,7 +115,12 @@ export default function InputGuidePage() {
                 <ol className="mt-3 flex flex-col gap-3">
                   {section.steps.map((step, index) => (
                     <li key={step.text} className="flex gap-2 text-sm leading-6 text-zinc-800">
-                      <span className="shrink-0 text-base text-[#F5821F]">{STEP_MARKS[index]}</span>
+                      <span
+                        aria-hidden="true"
+                        className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full bg-[#F27A1A] text-xs font-bold leading-none text-white"
+                      >
+                        {index + 1}
+                      </span>
                       <div className="min-w-0">
                         <p>{step.text}</p>
                         {step.note ? <Note text={step.note} /> : null}
